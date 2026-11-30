@@ -16,6 +16,7 @@ diez.
 |---|---|
 | [Los archivos](#los-archivos) y [las hojas](#las-hojas) | El mapa, en dos tablas |
 | [Qué correr, y de qué archivo](#qué-correr-y-de-qué-archivo) | Las funciones, y cuándo |
+| **[Cómo entra cada persona](#cómo-entra-cada-persona)** | **Lo que hay que hacer una vez por profesional** |
 | [Las pantallas](#las-pantallas) | Qué ve cada perfil |
 | **[Las hojas, una por una](#las-hojas-una-por-una)** | **Las columnas que el código lee de verdad** |
 | **[El mes, paso a paso](#el-mes-paso-a-paso)** | Del adhesivo al cierre |
@@ -82,6 +83,64 @@ despliegue. Aquí queda el mapa del código.
 
 **Lo que nadie corre a mano:** `onOpen` (la llama Google), `doGet` (la llama
 la aplicación web) y todo lo que empieza por `api…` (lo llama la pantalla).
+
+## Cómo entra cada persona
+
+Esto hay que hacerlo **una vez por persona**, y no lo puede hacer el
+administrador por ellas.
+
+### Lo que prepara el administrador
+
+| # | Qué | Dónde |
+|---|---|---|
+| 1 | Que su correo esté en **USUARIOS**, con `activo` distinto de `NO` | hoja USUARIOS |
+| 2 | Que tenga **hoja asignada**: su correo en la columna `responsable` de sus municipios | hoja CALENDARIO |
+| 3 | Darle **acceso de edición al Sheets** | Compartir, en el propio libro |
+| 4 | Pasarle la dirección **`/exec`** de la aplicación | Implementar → Administrar implementaciones |
+
+El paso 3 es aparte del acceso a la aplicación: SINAV escribe en las hojas
+**con la cuenta de cada uno**, así que sin permiso sobre el libro la pantalla
+abre pero no deja guardar nada.
+
+> **La dirección es la que termina en `/exec`.** La `/dev` solo funciona para
+> quien tenga acceso de edición al proyecto de Apps Script, no para ellos.
+
+### Lo que hace cada persona
+
+1. Abrir la dirección `/exec` **con su cuenta corporativa**. Si tiene varias
+   sesiones de Google abiertas, conviene usar una ventana de incógnito o
+   comprobar arriba a la derecha con cuál entró.
+2. Google pide autorizar los permisos. Hay que aceptar. Si aparece una
+   pantalla de advertencia, **Configuración avanzada → Ir a SINAV**.
+3. Listo. A partir de ahí entra directo.
+
+Mientras alguien no haya autorizado, a esa persona la aplicación **no le
+funciona**, y no hay forma de hacerlo por ella.
+
+### Si alguien no puede entrar
+
+| Lo que ve | Qué pasa |
+|---|---|
+| *No se pudo identificar tu cuenta* | Entró con una cuenta que no es la corporativa. Cerrar sesión y volver con la del banco |
+| *Tu correo está en USUARIOS con activo = NO* | Está desactivado a propósito. Se cambia en la hoja USUARIOS |
+| *Tu correo no tiene una hoja asignada* | No es responsable de ningún municipio. Hay que poner su correo en la columna `responsable` de CALENDARIO |
+| No ve el **Tablero** | Es normal: solo lo ve quien tiene `nivel` = `III` o `rol` = `ADMIN` |
+| La pantalla abre pero no guarda | Le falta acceso de edición al Sheets (paso 3) |
+
+### El alta automática
+
+Quien entre con un correo del dominio configurado y **no esté en USUARIOS** se
+da de alta solo, como `PROFESIONAL` nivel `I` y activo. No recibe hoja: hasta
+que alguien lo ponga como `responsable` en CALENDARIO, verá el aviso de que no
+tiene hoja asignada.
+
+Esto es cómodo, pero conviene revisar USUARIOS de vez en cuando: el acceso lo
+limita el dominio, no una lista.
+
+### Dar de baja a alguien
+
+Poner `NO` en la columna `activo` de **USUARIOS**. No se borra la fila: sus
+obligaciones y su rastro en EVENTOS siguen teniendo sentido.
 
 ## Las pantallas
 
