@@ -113,6 +113,9 @@ function mostrarFallo(donde, e) {
     '<br><b>Detalle:</b> ' + msg +
     (pila ? '<br><br><pre style="white-space:pre-wrap;font-size:12px">' +
             pila + '</pre>' : '') +
+    (window.__ultimaLlamada
+      ? '<br><b>Ultima llamada al servidor:</b> ' + window.__ultimaLlamada
+      : '') +
     '<br><br><b>El navegador:</b><br>' + _informeNavegador() +
     '<br><br>Si el mensaje no resulta claro, cópielo íntegro y remítalo al '
     + 'administrador.</div></main>';
@@ -166,17 +169,17 @@ window.addEventListener('unhandledrejection', function (ev) {
 <link rel="stylesheet"
   href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&display=swap">
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
-<script>window.React || document.write('<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"><\/script>');</script>
-<script>window.React || document.write('<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"><\/script>');</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js" crossorigin="anonymous"></script>
+<script>window.React || document.write('<script crossorigin="anonymous" src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"><\/script>');</script>
+<script>window.React || document.write('<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"><\/script>');</script>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
-<script>window.ReactDOM || document.write('<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"><\/script>');</script>
-<script>window.ReactDOM || document.write('<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"><\/script>');</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
+<script>window.ReactDOM || document.write('<script crossorigin="anonymous" src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"><\/script>');</script>
+<script>window.ReactDOM || document.write('<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"><\/script>');</script>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/htm/3.1.1/htm.umd.js"></script>
-<script>window.htm || document.write('<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"><\/script>');</script>
-<script>window.htm || document.write('<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"><\/script>');</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/htm/3.1.1/htm.umd.js" crossorigin="anonymous"></script>
+<script>window.htm || document.write('<script crossorigin="anonymous" src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"><\/script>');</script>
+<script>window.htm || document.write('<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"><\/script>');</script>
 
 <style>
 /*
@@ -633,6 +636,11 @@ const VERSION = 'v3.2.1 · 2026-11-30';
 
 /** google.script.run, pero con promesas. */
 function llamar(fn, ...args) {
+  /* Se deja apuntado que se estaba llamando. Un "Script error." sin archivo
+     ni linea no dice nada por si solo, y el navegador los da asi cuando el
+     fallo ocurre dentro de un marco de otro origen, que es justo el caso en
+     Apps Script. Sabiendo la llamada en curso, el aviso ya seaala un sitio. */
+  window.__ultimaLlamada = fn;
   return new Promise((ok, mal) => {
     google.script.run.withSuccessHandler(ok).withFailureHandler(mal)[fn](...args);
   });
@@ -2055,10 +2063,39 @@ function Vacaciones() {
 /* mostrarFallo, los manejadores de error y la comprobacion de las librerias
    estan en el primer <script> del <head>, no aqui: en este bloque, un fallo
    de React los abortaria antes de que existieran. */
+/*
+ * El limite de errores.
+ *
+ * React pinta despues de que render() haya devuelto, asi que un fallo
+ * pintando no lo caza un try/catch de aqui. Y window.onerror lo recibe sin
+ * detalle: el navegador oculta lo que ocurre dentro de un script de otro
+ * origen, y React viene de un CDN, de modo que todo llegaba como "Script
+ * error." y sin una linea. Esto lo caza donde si se puede, y de paso dice
+ * QUE componente fallo, que es lo que de verdad hace falta.
+ */
+class Limite extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { roto: false };
+  }
+  static getDerivedStateFromError() {
+    return { roto: true };
+  }
+  componentDidCatch(error) {
+    /* El nombre del componente no se saca de info.componentStack: el React de
+       produccion lo manda vacio. Viene en la pila del propio error, que el
+       aviso ya ensena ("at Tablero (...:1839:35)"). */
+    mostrarFallo('presentación de la pantalla', error);
+  }
+  render() {
+    return this.state.roto ? null : this.props.children;
+  }
+}
+
 llamar('apiInicio').then(function (inicio) {
   try {
     ReactDOM.createRoot(document.getElementById('raiz'))
-      .render(html`<${App} inicio=${inicio} />`);
+      .render(html`<${Limite}><${App} inicio=${inicio} /></${Limite}>`);
   } catch (e) {
     mostrarFallo('presentación de la pantalla', e);
   }

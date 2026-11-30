@@ -117,7 +117,12 @@ for (const u of usadas) {
 bien(`${usadas.length} funciones api*, todas existen`);
 
 const componentes = new Set([...sinComentarios.matchAll(/<\$\{([A-Z]\w*)\}/g)].map((m) => m[1]));
-const defComp = new Set([...sinComentarios.matchAll(/^function ([A-Z]\w*)/gm)].map((m) => m[1]));
+// function y class: el limite de errores es una clase, porque un limite de
+// errores de React no se puede escribir de otra forma
+const defComp = new Set([
+  ...[...sinComentarios.matchAll(/^function ([A-Z]\w*)/gm)].map((m) => m[1]),
+  ...[...sinComentarios.matchAll(/^class ([A-Z]\w*)/gm)].map((m) => m[1])
+]);
 defComp.add('Fragment');
 for (const c of componentes) {
   if (!defComp.has(c)) mal(`se usa el componente <${c}> y no esta definido`);
@@ -224,6 +229,7 @@ console.log('\nLo que usan las plantillas');
   const anadir = (n) => { if (/^[A-Za-z_$][\w$]*$/.test(n)) declarados.add(n); };
   for (const m of limpio.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) anadir(m[1]);
   for (const m of limpio.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)/g)) anadir(m[1]);
+  for (const m of limpio.matchAll(/\bclass\s+([A-Za-z_$][\w$]*)/g)) anadir(m[1]);
   for (const m of limpio.matchAll(/\b(?:const|let|var)\s*\[([^\]]*)\]/g))
     m[1].split(',').forEach((p) => anadir(p.trim()));
   for (const m of limpio.matchAll(/\{([^{}]*)\}\s*=|function\s*\w*\s*\(\s*\{([^{}]*)\}/g))

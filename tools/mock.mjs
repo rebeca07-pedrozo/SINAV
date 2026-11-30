@@ -233,6 +233,11 @@ const DATOS = `
     apiRevisarRespuestas: () => ({ con_respuesta: 2, con_sellado: 1, pendientes: 0,
                                    errores: [] }),
     apiEnlaceSellado: () => 'about:blank',
+    // Un logo de verdad, para que el camino que lo pide quede probado. Sin
+    // esto la llamada fallaba, el .catch se la tragaba, y el mock daba por
+    // bueno un camino que en produccion revienta.
+    apiLogo: () => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'
+      + 'CAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     apiGuardarAusencia: () => ({ id: 'AUS-nueva', cubiertas: 4,
                                  dias_calendario: 15, dias_habiles: 11 }),
     apiCerrarAusencia: () => ({ id: 'AUS-cerrada' }),
