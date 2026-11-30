@@ -1774,17 +1774,54 @@ function apiAlertas() {
  */
 function probarPagina() {
   var l = [];
+
   ['pagina', 'correos'].forEach(function (n) {
     try {
       var c = HtmlService.createHtmlOutputFromFile(n).getContent();
-      var m = c.match(/SINAV-VERSION:\s*(\S+)\s+(\S+)/);
-      l.push(n + ': ' + (m ? 'VERSION ' + m[2] : 'SIN MARCA DE VERSION') +
+
+      // La marca buena es la que va en CODIGO. La del comentario HTML no
+      // sirve para esto: si al archivo le pasaron un limpiador por encima el
+      // comentario ya no esta, y el aviso culpaba al pegado sin motivo.
+      var m = c.match(/VERSION = '([^']+)'/) ||
+              c.match(/data-sinav-version="([^"]+)"/) ||
+              c.match(/SINAV-VERSION:\s*\S+\s+(\S+)/);
+      l.push(n + ': ' + (m ? 'VERSION ' + m[1] : 'SIN MARCA DE VERSION') +
              '   (' + c.length + ' caracteres)');
       if (!m) {
-        l.push('   → el archivo pegado NO es el del repositorio, o se pegó a medias');
+        l.push('   \u2192 el archivo pegado NO es el del repositorio, o se peg\u00f3 a medias');
+      }
+
+      // Le pasaron un limpiador de comentarios? Se nota, y hay que decirlo:
+      // es lo que dejo la pantalla en blanco la primera vez.
+      if (c.indexOf('/*') < 0 && c.indexOf('<!--') < 0) {
+        l.push('   \u2192 ESTE ARCHIVO NO TIENE NI UN COMENTARIO. Le pasaron un ' +
+               'limpiador por encima. Pega el del repositorio, tal cual est\u00e1.');
+      }
+
+      if (n === 'pagina') {
+        // El dano concreto: htm abre los fragmentos y hay que cerrarlos. Si un
+        // cierre desaparece, la plantilla se queda abierta y el navegador ya no
+        // puede leer la pagina entera.
+        // Sin los comentarios: el de la cabecera explica las dos formas de
+        // cierre y las escribe tal cual, y contarlo daria un aviso falso.
+        var cod = c.replace(/<!--[\s\S]*?-->/g, '');
+        var abiertos = (cod.match(/<\$\{Fragment\}>/g) || []).length;
+        var largos = (cod.match(/<\/\$\{Fragment\}>/g) || []).length;
+        var cortos = (cod.match(/<\/\/>/g) || []).length;
+        l.push('   fragmentos: ' + abiertos + ' abiertos, ' + largos +
+               ' cerrados largo, ' + cortos + ' cerrados corto');
+        if (abiertos !== largos + cortos) {
+          l.push('   \u2192 NO CUADRAN: faltan ' + (abiertos - largos - cortos) +
+                 ' cierres. La pantalla va a salir EN BLANCO. Es exactamente lo ' +
+                 'que deja un limpiador que se comi\u00f3 los <//>.');
+        }
+        if (cortos) {
+          l.push('   \u2192 hay ' + cortos + ' cierres en la forma corta <//>, que es ' +
+                 'la fr\u00e1gil. El repositorio los escribe largos desde la v3.0.5.');
+        }
       }
     } catch (e) {
-      l.push(n + ': NO SE PUDO LEER → ' + e.message);
+      l.push(n + ': NO SE PUDO LEER \u2192 ' + e.message);
     }
   });
 

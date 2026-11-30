@@ -1,4 +1,4 @@
-<!-- SINAV-VERSION: pagina v3.0.4 · 2026-11-29 -->
+<!-- SINAV-VERSION: pagina v3.0.5 · 2026-11-29 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -10,8 +10,16 @@
   SINAV · pagina.html — toda la interfaz.
 
   React desde CDN y htm para las plantillas: sin paso de compilacion, se pega
-  tal cual en Apps Script. htm NO entiende <>...</> como fragmento; se escribe
-  <${Fragment}> ... <//>, y si no, la pagina sale EN BLANCO sin decir nada.
+  tal cual en Apps Script. htm NO entiende <>...</> como fragmento: hay que
+  abrir con <${Fragment}> y cerrar con </${Fragment}>.
+
+  EL CIERRE SE ESCRIBE LARGO, Y NO CON LA FORMA CORTA <//> DE htm.
+
+  Son equivalentes para htm, pero la forma corta lleva dos barras seguidas, y
+  cualquier herramienta que limpie comentarios las lee como el principio de un
+  comentario // y se come el resto de la linea: con ella desaparece el acento
+  invertido que cierra la plantilla, y la pagina entera deja de poder leerse.
+  Ya paso una vez. Escrito largo no hay nada que confundir.
 
   EL ORDEN DE ESTE ARCHIVO, Y POR QUE ES ESE:
 
@@ -309,7 +317,16 @@ const { createElement, useState, useEffect, useRef, useCallback, Fragment } = Re
 const html = htm.bind(createElement);
 
 /** La version de ESTE archivo. Se ve abajo a la izquierda y en probarPagina(). */
-const VERSION = 'v3.0.4 · 2026-11-29';
+/*
+ * La version, y por que esta aqui en vez de solo en el comentario de arriba.
+ *
+ * La marca de la primera linea es un comentario HTML, y los comentarios son
+ * lo primero que desaparece si al archivo le pasa por encima un limpiador:
+ * probarPagina() decia SIN MARCA DE VERSION aunque el archivo estuviera
+ * pegado. Esta de aqui es codigo, y el codigo no se puede borrar sin que se
+ * note. probarPagina() lee esta.
+ */
+const VERSION = 'v3.0.5 · 2026-11-29';
 
 /** google.script.run, pero con promesas. */
 function llamar(fn, ...args) {
@@ -567,7 +584,7 @@ function Enviar({ datos, filas, alRecargar }) {
 
     ${revision ? html`<${Revisar} soportes=${revision} alMarcar=${marcar}
       alCerrar=${autorizar} trabajando=${!!trabajando} />` : null}
-  <//>`;
+  </${Fragment}>`;
 }
 
 /** Una fila. El valor y el correo que falte se escriben aquí mismo. */
@@ -804,7 +821,7 @@ function Respuestas({ filas, alRecargar }) {
       </table>
       ${!filas.length ? html`<p class="vacio">Todavía no has enviado nada.</p>` : null}
     </div>
-  <//>`;
+  </${Fragment}>`;
 }
 
 /* ---------- CARGA MASIVA -------------------------------------------------- */
@@ -955,13 +972,13 @@ function CargaMasiva({ alRecargar }) {
             ? (plan.plan.length - aCargar.length) + ' archivos quedan fuera.'
             : 'Todos los archivos tienen destino.'}</span>
         </div>
-      <//>` : html`<p class="vacio">Elige los PDF y te digo a qué obligación
+      </${Fragment}>` : html`<p class="vacio">Elige los PDF y te digo a qué obligación
         va cada uno antes de subir nada.</p>`}
     </div>
 
     <input type="file" multiple ref=${archivos} style=${{ display: 'none' }}
       onChange=${elegirArchivos} />
-  <//>`;
+  </${Fragment}>`;
 }
 
 /* ---------- ALERTAS ------------------------------------------------------- */
@@ -1015,7 +1032,7 @@ function Alertas() {
           </tbody>
         </table>
       </div>`)}
-  <//>`;
+  </${Fragment}>`;
 }
 
 /* ---------- arranque ------------------------------------------------------ */
