@@ -707,7 +707,13 @@ function vistasDe(datos) {
 }
 
 function App({ inicio }) {
-  const [datos, setDatos] = useState(inicio);
+  /* Si apiInicio no devuelve nada, datos es null y la pantalla reventaba en
+     la primera linea que lo lee. Apps Script entrega null cuando no logra
+     serializar la respuesta, sin decir por que, asi que aqui se nombra. */
+  const [datos, setDatos] = useState(inicio || { error:
+    'El servidor no devolvió los datos de inicio. Suele ser que la respuesta ' +
+    'lleva algo que no se puede enviar a la pantalla. Mira Ejecuciones en el ' +
+    'editor de Apps Script.' });
   const [vista, setVista] = useState(
     inicio && inicio.yo && inicio.yo.supervisa ? 'tablero' : 'enviar');
 

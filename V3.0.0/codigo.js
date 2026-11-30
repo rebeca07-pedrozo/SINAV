@@ -2435,7 +2435,7 @@ function apiAusencias() {
   var l = leerAusencias();
   l.sort(function (a, b) { return (b.desde || 0) - (a.desde || 0); });
   return {
-    ausencias: l,
+    ausencias: l.map(ausenciaPlana),
     profesionales: profesionales().map(function (p) {
       return { correo: p.correo, nombre: nombreDe(p.correo), hoja: p.hoja };
     }),
@@ -2603,11 +2603,41 @@ function tableroDesde(lista) {
   return {
     total: metricasDe(lista),
     personas: porPersona,
-    ausencias: leerAusencias().filter(function (a) {
-      return a.estado === AUSENCIA.ABIERTA;
-    }),
+    ausencias: leerAusencias()
+      .filter(function (a) { return a.estado === AUSENCIA.ABIERTA; })
+      .map(ausenciaPlana),
     modo: entorno(),
     generado: fechaHoraTexto(new Date())
+  };
+}
+
+/**
+ * La ausencia con solo texto y numeros.
+ *
+ * leerAusencias() guarda `desde` y `hasta` como Date y arrastra `_fila`, que
+ * son de uso interno. Al devolverlos a la pantalla, Apps Script no pudo
+ * serializar la respuesta y entrego null entero: apiInicio parecia no
+ * devolver nada y la pantalla reventaba leyendo datos.error. La pantalla solo
+ * usa las fechas en texto, asi que se manda eso.
+ */
+function ausenciaPlana(a) {
+  return {
+    id: String(a.id || ''),
+    correo_ausente: String(a.correo_ausente || ''),
+    nombre_ausente: String(a.nombre_ausente || ''),
+    correo_backup: String(a.correo_backup || ''),
+    nombre_backup: String(a.nombre_backup || ''),
+    desde_texto: String(a.desde_texto || ''),
+    hasta_texto: String(a.hasta_texto || ''),
+    estado: String(a.estado || ''),
+    dias_calendario: Number(a.dias_calendario) || 0,
+    dias_habiles: Number(a.dias_habiles) || 0,
+    vigente: !!a.vigente,
+    futura: !!a.futura,
+    registrada_por: String(a.registrada_por || ''),
+    registrada_el: String(a.registrada_el || ''),
+    cerrada_el: String(a.cerrada_el || ''),
+    nota: String(a.nota || '')
   };
 }
 
@@ -2637,9 +2667,9 @@ function apiTablero() {
     });
   });
 
-  var aus = leerAusencias().filter(function (a) {
-    return a.estado === AUSENCIA.ABIERTA;
-  });
+  var aus = leerAusencias()
+    .filter(function (a) { return a.estado === AUSENCIA.ABIERTA; })
+    .map(ausenciaPlana);
 
   return {
     total: metricasDe(todas),

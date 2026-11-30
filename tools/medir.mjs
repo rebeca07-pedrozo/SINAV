@@ -181,6 +181,25 @@ console.log('  %s %s %s %s', 'funcion'.padEnd(28), 'leer'.padStart(5),
 console.log('  ' + '-'.repeat(52));
 
 medir('apiInicio()', () => api.apiInicio());
+
+// Lo que Apps Script no sabe mandar a la pantalla: Date, undefined, funcion.
+{
+  globalThis.__nuevaEjecucion();
+  const r = api.apiInicio();
+  const malos = [];
+  (function mira(x, ruta) {
+    if (x === null) return;
+    if (x instanceof Date) { malos.push(ruta + '  (Date)'); return; }
+    if (typeof x === 'undefined') { malos.push(ruta + '  (undefined)'); return; }
+    if (typeof x === 'function') { malos.push(ruta + '  (funcion)'); return; }
+    if (Array.isArray(x)) { x.slice(0, 3).forEach((v, i) => mira(v, ruta + '[' + i + ']')); return; }
+    if (typeof x === 'object') Object.keys(x).forEach((k) => mira(x[k], ruta + '.' + k));
+  })(r, 'apiInicio');
+  console.log('');
+  console.log(malos.length
+    ? '  NO SE PUEDEN ENVIAR:' + String.fromCharCode(10) + '   ' + malos.join(String.fromCharCode(10) + '   ')
+    : '  apiInicio: todo lo que devuelve se puede enviar a la pantalla');
+}
 medir('apiLista()', () => api.apiLista());
 medir('listarMias()', () => api.listarMias());
 medir('apiAlertas()', () => api.apiAlertas());
