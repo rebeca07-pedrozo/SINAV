@@ -379,9 +379,18 @@ En **PRUEBAS** (`aPruebas()`), y comprobando con `verEntorno()` que quedó:
    comprobar que desaparecen.
 8. Con el perfil que supervisa: revisar el Tablero, corregir un valor y
    devolver una obligación.
+9. Escribir un valor, **recargar la página** y comprobar que la cifra sigue
+   ahí. Después `completarAdhesivos()` y comprobar que los stickers que puso
+   se ven en la pantalla sin tener que volver a entrar.
+
+**Por qué el paso 9.** Las hojas se leen una vez por ejecución y lo leído se
+guarda en memoria. Si una escritura no lo descarta, el dato queda bien
+guardado pero la pantalla sigue mostrando el de antes, y parece que no se
+guardó nada. Es el fallo que no da error y que nadie encuentra mirando el
+código.
 
 Los pasos 7 y 8 tocan quién puede ver y tocar qué. Un error ahí no da pantalla
 en blanco: deja a alguien enviando lo que no debe.
 
-Cuando los ocho pasen: `aProduccion()`, y crear una **versión nueva** de la
+Cuando los nueve pasen: `aProduccion()`, y crear una **versión nueva** de la
 implementación.

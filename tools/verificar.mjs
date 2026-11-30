@@ -259,5 +259,5 @@ if (fallos) {
   process.exit(1);
 }
 console.log('Todo bien. Falta lo que solo se ve corriendolo: Gmail, Drive y las hojas.');
-console.log('En PRUEBAS: ensayarSellado(), probarPagina(), y los ocho pasos de');
+console.log('En PRUEBAS: ensayarSellado(), probarPagina(), y los nueve pasos de');
 console.log('docs/MANUAL-OPERATIVO.md, seccion 8.');
