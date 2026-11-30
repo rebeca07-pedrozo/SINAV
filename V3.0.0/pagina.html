@@ -1,4 +1,4 @@
-<!-- SINAV-VERSION: pagina v3.0.5 · 2026-11-29 -->
+<!-- SINAV-VERSION: pagina v3.1.0 · 2026-11-29 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -265,6 +265,33 @@ tr[data-elegida="si"] td { background:var(--realce); }
 .entrada:focus { outline:2px solid var(--marca); outline-offset:-1px; }
 .entrada.ancha { width:100%; text-align:left; }
 
+/* Las cifras del tablero. Rejilla que se parte sola: en el portatil de la
+   oficina caben cuatro, en una pantalla grande ocho. */
+.cifras { display:grid; gap:var(--gap); margin-bottom:var(--gap);
+          grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); }
+.cifra { background:var(--superficie); border:1px solid var(--borde);
+         border-radius:8px; padding:14px var(--pad); display:flex;
+         flex-direction:column; gap:2px; text-align:left; }
+.cifra-btn { cursor:pointer; font:inherit; color:inherit; }
+.cifra-btn:hover { background:var(--realce); border-color:var(--control); }
+.cifra-num { font-size:26px; line-height:1.1; font-variant-numeric:tabular-nums; }
+.cifra-num.malo { color:var(--vencido); }
+.cifra-num.regular { color:var(--porvencer); }
+.cifra-num.bueno { color:var(--aldia); }
+.cifra-et { font-size:var(--fs-chico); color:var(--apagado); }
+
+/* El formulario de la ausencia. */
+.formulario { display:grid; gap:var(--gap); padding:var(--pad);
+              grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); }
+.formulario label { display:flex; flex-direction:column; gap:4px;
+                    font-size:var(--fs-chico); color:var(--apagado); }
+.formulario label.ancho { grid-column:1 / -1; }
+.formulario input, .formulario select { font:inherit; color:var(--tinta);
+         padding:6px 8px; border:1px solid var(--control); border-radius:var(--r);
+         background:var(--superficie); }
+.formulario input:focus, .formulario select:focus {
+         outline:2px solid var(--marca); outline-offset:-1px; }
+
 .velo { position:fixed; inset:0; background:rgba(17,17,17,.45);
         display:flex; align-items:center; justify-content:center; padding:20px;
         z-index:10; }
@@ -326,7 +353,7 @@ const html = htm.bind(createElement);
  * pegado. Esta de aqui es codigo, y el codigo no se puede borrar sin que se
  * note. probarPagina() lee esta.
  */
-const VERSION = 'v3.0.5 · 2026-11-29';
+const VERSION = 'v3.1.0 · 2026-11-29';
 
 /** google.script.run, pero con promesas. */
 function llamar(fn, ...args) {
@@ -344,16 +371,35 @@ const diasTexto = (d) => d === null ? ''
 
 /* ---------- las pantallas ------------------------------------------------ */
 
-const VISTAS = [
-  { id: 'enviar', et: 'Enviar' },
-  { id: 'carga', et: 'Carga masiva' },
-  { id: 'respuestas', et: 'Respuestas' },
-  { id: 'alertas', et: 'Alertas' }
-];
+/**
+ * Las pestanas no son las mismas para todos.
+ *
+ * El Profesional I trabaja sus obligaciones: abre en Enviar. Quien supervisa
+ * no trabaja ninguna, mira como van las de los tres: abre en el Tablero, y
+ * tiene ademas Valores y Vacaciones. Poner a todo el mundo las mismas
+ * pestanas obliga a cada uno a saber cuales no son suyas.
+ */
+function vistasDe(datos) {
+  const yo = datos.yo || {};
+  const v = [];
+  if (yo.supervisa) {
+    v.push({ id: 'tablero', et: 'Tablero', suelta: true });
+    v.push({ id: 'valores', et: 'Valores', suelta: true });
+  }
+  v.push({ id: 'enviar', et: 'Enviar' });
+  v.push({ id: 'carga', et: 'Carga masiva' });
+  v.push({ id: 'respuestas', et: 'Respuestas' });
+  v.push({ id: 'alertas', et: 'Alertas' });
+  if (yo.gestiona_ausencias) {
+    v.push({ id: 'vacaciones', et: 'Vacaciones', suelta: true });
+  }
+  return v;
+}
 
 function App({ inicio }) {
   const [datos, setDatos] = useState(inicio);
-  const [vista, setVista] = useState('enviar');
+  const [vista, setVista] = useState(
+    inicio && inicio.yo && inicio.yo.supervisa ? 'tablero' : 'enviar');
 
   // OJO: los hooks van SIEMPRE antes de cualquier return. React cuenta
   // cuantos se llaman en cada pintada, y si un return condicional se salta
@@ -387,10 +433,11 @@ function App({ inicio }) {
         <b>SINAV</b>
       </div>
       <ul class="nav">
-        ${VISTAS.map((v) => html`<li key=${v.id}>
+        ${vistasDe(datos).map((v) => html`<li key=${v.id}>
           <button aria-current=${vista === v.id ? 'true' : 'false'}
             onClick=${() => setVista(v.id)}>
-            ${v.et}<span class="cuenta">${porVista[v.id].length}</span>
+            ${v.et}${v.suelta ? null
+              : html`<span class="cuenta">${(porVista[v.id] || []).length}</span>`}
           </button></li>`)}
       </ul>
       <div class="pie">
@@ -405,7 +452,22 @@ function App({ inicio }) {
         <b>Ambiente de pruebas.</b> Los correos llegan a tu bandeja, no a las
         oficinas.</div>` : null}
 
-      ${vista === 'enviar'
+      ${/* Sin esto, las obligaciones de otra persona aparecen en tu lista sin
+            explicacion y parecen un error del programa. */
+        (datos.cubriendo || []).length ? html`<div class="aviso">
+        <b>Estás cubriendo a ${datos.cubriendo.map((c) => c.de).join(', ')}.</b>
+        ${' '}En tu lista aparecen también las obligaciones suyas que vencen
+        mientras está fuera, marcadas con su nombre.
+        ${datos.cubriendo.map((c) => ' Vuelve el ' + c.hasta + '.').join('')}
+      </div>` : null}
+
+      ${vista === 'tablero'
+        ? html`<${Tablero} alIr=${setVista} />`
+        : vista === 'valores'
+        ? html`<${Valores} alRecargar=${recargar} />`
+        : vista === 'vacaciones'
+        ? html`<${Vacaciones} />`
+        : vista === 'enviar'
         ? html`<${Enviar} datos=${datos} filas=${porVista.enviar} alRecargar=${recargar} />`
         : vista === 'carga'
         ? html`<${CargaMasiva} alRecargar=${recargar} />`
@@ -600,6 +662,11 @@ function Fila({ o, elegida, alElegir, alSubir, alGuardarValor, alGuardarCorreo, 
     <td>
       <span class="ident">${o.municipio}</span>
       <span class="sub">DANE ${o.cod_dane}${o.cod_oficina ? ' · dependencia ' + o.cod_oficina : ''}</span>
+      ${/* Si es de otra persona y la estoy cubriendo, hay que decirlo en la
+            fila: en la lista no se distingue de las mias, y se manda igual. */
+        o.cubriendo ? html`<span class="sub porvencer">
+          cubriendo a ${o.cubriendo}${o.cubriendo_hasta
+            ? ' · hasta el ' + o.cubriendo_hasta : ''}</span>` : null}
       ${o.pide_correo
         ? html`<${CampoCorreo} o=${o} alGuardar=${alGuardarCorreo} />`
         : null}
@@ -813,9 +880,17 @@ function Respuestas({ filas, alRecargar }) {
               ? html`${o.fecha_respuesta.slice(0, 10)}`
               : html`<span class="sub">sin respuesta</span>`}</td>
             <td><span class=${'pildora p-' + o.estado}>${o.estado}</span></td>
-            <td class="der">${o.tiene_sellado
-              ? html`<button class="btn" onClick=${() => abrir(o.id)}>Ver sellado</button>`
-              : html`<span class="sub">—</span>`}</td>
+            <td class="der">${
+              /* Tres casos, no dos: sin responder, respondieron sin adjuntar
+                 nada, y respondieron con el sellado. El de en medio no se
+                 veia, y es el que hay que ir a reclamar. */
+              o.tiene_sellado
+                ? html`<button class="btn" onClick=${() => abrir(o.id)}>
+                    ${o.sellados > 1 ? 'Ver sellados (' + o.sellados + ')' : 'Ver sellado'}
+                  </button>`
+                : o.fecha_respuesta
+                ? html`<span class="sub porvencer">respondieron sin adjuntar</span>`
+                : html`<span class="sub">—</span>`}</td>
           </tr>`)}
         </tbody>
       </table>
@@ -1032,6 +1107,486 @@ function Alertas() {
           </tbody>
         </table>
       </div>`)}
+  </${Fragment}>`;
+}
+
+/* ---------- TABLERO (quien supervisa) ------------------------------------ */
+
+/**
+ * Una cifra con su etiqueta. El numero grande primero, porque es lo que se
+ * viene a leer; el nivel solo pinta las que piden algo.
+ */
+function Cifra({ et, valor, nivel, nota, alPulsar }) {
+  const cuerpo = html`<${Fragment}>
+    <b class=${'cifra-num ' + (nivel || '')}>${valor}</b>
+    <span class="cifra-et">${et}</span>
+    ${nota ? html`<span class="sub">${nota}</span>` : null}
+  </${Fragment}>`;
+  return alPulsar
+    ? html`<button class="cifra cifra-btn" onClick=${alPulsar}>${cuerpo}</button>`
+    : html`<div class="cifra">${cuerpo}</div>`;
+}
+
+function Tablero({ alIr }) {
+  const [d, setD] = useState(null);
+  const [fallo, setFallo] = useState('');
+
+  useEffect(() => {
+    llamar('apiTablero').then(setD).catch((e) => setFallo(String(e.message || e)));
+  }, []);
+
+  if (fallo) return html`<div class="error">${fallo}</div>`;
+  if (!d) return html`<p class="vacio">Cargando el tablero…</p>`;
+
+  const t = d.total;
+  const abiertas = t.total - t.aprobada;
+
+  return html`<${Fragment}>
+    <div class="cab">
+      <h1>Tablero</h1>
+      <span class="der">${abiertas} obligaciones abiertas de ${t.total} ·
+        ${d.generado}</span>
+    </div>
+
+    ${d.modo === 'PRUEBA' ? html`<div class="aviso">
+      <b>Ambiente de pruebas.</b></div>` : null}
+
+    <div class="cifras">
+      <${Cifra} et="Vencidas" valor=${t.vencidas}
+        nivel=${t.vencidas ? 'malo' : ''}
+        nota=${t.vencidas ? 'ya pasó la fecha' : 'ninguna'} />
+      <${Cifra} et="Vencen esta semana" valor=${t.vencen_7}
+        nivel=${t.vencen_7 ? 'regular' : ''} />
+      <${Cifra} et="Sin soporte" valor=${t.sin_soporte}
+        nivel=${t.sin_soporte ? 'regular' : ''} nota="falta el PDF" />
+      <${Cifra} et="Sin valor liquidado" valor=${t.sin_valor}
+        nivel=${t.sin_valor ? 'regular' : ''}
+        alPulsar=${() => alIr('valores')} nota="pulsa para revisarlas" />
+      <${Cifra} et="Enviadas, sin respuesta" valor=${t.enviada} />
+      <${Cifra} et="Respondidas sin sellado" valor=${t.respondidas_sin_sellado}
+        nivel=${t.respondidas_sin_sellado ? 'malo' : ''}
+        nota="hay que reclamarlo" />
+      <${Cifra} et="Con sellado guardado" valor=${t.con_sellado} nivel="bueno" />
+      <${Cifra} et="Cerradas" valor=${t.aprobada} nivel="bueno" />
+    </div>
+
+    <div class="panel">
+      <div class="panel-cab">
+        <h2>Cómo va cada profesional</h2>
+        <span class="der">valor liquidado en total: ${pesos(t.valor_total)}</span>
+      </div>
+      <table>
+        <thead><tr>
+          <th>Profesional</th>
+          <th class="num der">Abiertas</th>
+          <th class="num der">Vencidas</th>
+          <th class="num der">Sin soporte</th>
+          <th class="num der">Sin valor</th>
+          <th class="num der">Enviadas</th>
+          <th class="num der">Respondidas</th>
+          <th class="num der">Cerradas</th>
+          <th class="num der">Valor liquidado</th>
+        </tr></thead>
+        <tbody>
+          ${d.personas.map((p) => {
+            const m = p.metricas;
+            return html`<tr key=${p.hoja}>
+              <td><span class="ident">${p.nombre}</span>
+                <span class="sub">hoja ${p.hoja}</span></td>
+              <td class="num der">${m.total - m.aprobada}</td>
+              <td class=${'num der' + (m.vencidas ? ' sub vencido' : '')}>
+                ${m.vencidas || '—'}</td>
+              <td class="num der">${m.sin_soporte || '—'}</td>
+              <td class="num der">${m.sin_valor || '—'}</td>
+              <td class="num der">${m.enviada || '—'}</td>
+              <td class="num der">${m.respondida || '—'}</td>
+              <td class="num der">${m.aprobada || '—'}</td>
+              <td class="num der">${pesos(m.valor_total)}</td>
+            </tr>`;
+          })}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel" style=${{ marginTop: '16px' }}>
+      <div class="panel-cab">
+        <h2>Ausencias abiertas</h2>
+        <span class="der">
+          <button class="btn" onClick=${() => alIr('vacaciones')}>
+            Registrar vacaciones</button>
+        </span>
+      </div>
+      ${d.ausencias.length
+        ? html`<table>
+            <thead><tr>
+              <th>Quién</th><th>Desde</th><th>Hasta</th>
+              <th class="num der">Días</th><th>La cubre</th><th>Estado</th>
+            </tr></thead>
+            <tbody>
+              ${d.ausencias.map((a) => html`<tr key=${a.id}>
+                <td><span class="ident">${a.nombre_ausente}</span></td>
+                <td class="num">${a.desde_texto}</td>
+                <td class="num">${a.hasta_texto}</td>
+                <td class="num der">${a.dias_habiles}
+                  <span class="sub">${a.dias_calendario} de calendario</span></td>
+                <td>${a.nombre_backup}</td>
+                <td><span class=${'pildora ' + (a.vigente ? 'p-ENVIADA' : 'p-PENDIENTE')}>
+                  ${a.vigente ? 'en curso' : a.futura ? 'próxima' : 'terminada'}</span></td>
+              </tr>`)}
+            </tbody>
+          </table>`
+        : html`<p class="vacio">Nadie está de vacaciones.</p>`}
+    </div>
+  </${Fragment}>`;
+}
+
+/* ---------- VALORES (revisar lo que liquidaron) --------------------------- */
+
+/**
+ * Lo que liquido cada profesional, para comprobarlo.
+ *
+ * Se puede corregir la cifra en la propia tabla, o devolver la obligacion con
+ * el motivo para que la rehaga quien la liquido. Las dos cosas quedan
+ * anotadas en EVENTOS: quien supervisa puede escribir un valor, pero no de
+ * forma anonima.
+ */
+function Valores({ alRecargar }) {
+  const [d, setD] = useState(null);
+  const [filtro, setFiltro] = useState('todas');
+  const [fallo, setFallo] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [devolviendo, setDevolviendo] = useState(null);
+
+  const traer = useCallback(async (cual) => {
+    setFallo('');
+    try {
+      setD(await llamar('apiValoresParaRevisar', cual));
+    } catch (e) { setFallo(String(e.message || e)); }
+  }, []);
+
+  useEffect(() => { traer(filtro); }, [filtro, traer]);
+
+  async function guardarValor(id, texto) {
+    setFallo(''); setAviso('');
+    try {
+      await llamar('apiGuardarValor', id, texto);
+      setAviso('Valor corregido. Queda anotado a tu nombre en EVENTOS.');
+      await traer(filtro);
+      await alRecargar();
+      return true;
+    } catch (e) { setFallo(String(e.message || e)); return false; }
+  }
+
+  async function aprobar(id) {
+    setFallo(''); setAviso('');
+    try {
+      await llamar('apiAprobar', id);
+      setAviso('Obligación cerrada.');
+      await traer(filtro);
+      await alRecargar();
+    } catch (e) { setFallo(String(e.message || e)); }
+  }
+
+  if (fallo && !d) return html`<div class="error">${fallo}</div>`;
+  if (!d) return html`<p class="vacio">Cargando…</p>`;
+
+  const sinValor = d.filas.filter((o) => o.valor === null).length;
+
+  return html`<${Fragment}>
+    <div class="cab">
+      <h1>Valores liquidados</h1>
+      <span class="der">${d.filas.length} obligaciones ·
+        ${sinValor} sin valor</span>
+    </div>
+
+    ${fallo ? html`<div class="error">${fallo}</div>` : null}
+    ${aviso ? html`<div class="ok">${aviso}</div>` : null}
+
+    <div class="panel">
+      <div class="panel-cab">
+        <h2>Qué miro</h2>
+        <span class="der">
+          <select value=${filtro} onChange=${(e) => setFiltro(e.target.value)}>
+            <option value="todas">todas las abiertas</option>
+            <option value="sin_valor">solo las que no tienen valor</option>
+            <option value="con_valor">solo las que ya tienen valor</option>
+          </select>
+        </span>
+      </div>
+
+      <table>
+        <thead><tr>
+          <th>Municipio</th><th>Impuesto</th><th class="num">Periodo</th>
+          <th>De</th><th class="num der">Vence</th>
+          <th class="num der">Valor liquidado</th><th>Estado</th>
+          <th class="der">Qué hago</th>
+        </tr></thead>
+        <tbody>
+          ${d.filas.map((o) => html`<tr key=${o.id}>
+            <td><span class="ident">${o.municipio}</span>
+              <span class="sub">DANE ${o.cod_dane}</span></td>
+            <td>${o.impuesto}</td>
+            <td class="num">${o.periodo}</td>
+            <td><span class="sub">${o.de}</span></td>
+            <td class="num der">${o.vencimiento}
+              <span class=${'sub ' + (o.dias !== null && o.dias < 0 ? 'vencido' : '')}>
+                ${diasTexto(o.dias)}</span></td>
+            <td class="num der">
+              <${CampoValor} o=${o} alGuardar=${guardarValor} />
+            </td>
+            <td><span class=${'pildora p-' + o.estado}>${o.estado}</span>
+              ${o.nota ? html`<span class="sub">${o.nota}</span>` : null}</td>
+            <td class="der">
+              <button class="btn btn-malo" onClick=${() => setDevolviendo(o)}>
+                Devolver</button>
+              ${o.estado === 'RESPONDIDA'
+                ? html`<button class="btn" style=${{ marginLeft: '4px' }}
+                    onClick=${() => aprobar(o.id)}>Cerrar</button>`
+                : null}
+            </td>
+          </tr>`)}
+        </tbody>
+      </table>
+      ${!d.filas.length
+        ? html`<p class="vacio">No hay nada que revisar con ese filtro.</p>`
+        : null}
+    </div>
+
+    ${devolviendo ? html`<${Devolver} o=${devolviendo}
+      alCerrar=${() => setDevolviendo(null)}
+      alHecho=${async (msg) => {
+        setDevolviendo(null);
+        setAviso(msg);
+        await traer(filtro);
+        await alRecargar();
+      }} />` : null}
+  </${Fragment}>`;
+}
+
+/** Devolver pide el motivo, y no deja seguir sin el. */
+function Devolver({ o, alCerrar, alHecho }) {
+  const [nota, setNota] = useState('');
+  const [trabajando, setTrabajando] = useState(false);
+  const [fallo, setFallo] = useState('');
+
+  async function mandar() {
+    if (!nota.trim()) return;
+    setTrabajando(true);
+    setFallo('');
+    try {
+      await llamar('apiDevolver', o.id, nota);
+      alHecho('Devuelta a quien la liquidó: ' + o.municipio + ' ' + o.impuesto);
+    } catch (e) {
+      setFallo(String(e.message || e));
+      setTrabajando(false);
+    }
+  }
+
+  return html`<div class="velo">
+    <div class="modal" role="dialog" aria-modal="true" style=${{ maxWidth: '520px' }}>
+      <div class="modal-cab">
+        <div>
+          <h2>Devolver ${o.municipio} · ${o.impuesto}</h2>
+          <span class="sub">${o.periodo} · la liquidó ${o.de} ·
+            valor ${pesos(o.valor)}</span>
+        </div>
+      </div>
+
+      ${fallo ? html`<div class="error">${fallo}</div>` : null}
+
+      <p class="sub">Escribe qué está mal. Lo va a leer quien la rehaga, y una
+        obligación que vuelve sin motivo se devuelve otra vez igual.</p>
+      <input type="text" class="entrada ancha" autoFocus
+        placeholder="el valor no cuadra con el soporte"
+        value=${nota} disabled=${trabajando}
+        aria-label="Motivo de la devolución"
+        onInput=${(e) => setNota(e.target.value)}
+        onKeyDown=${(e) => { if (e.key === 'Enter') mandar(); }} />
+
+      <div class="modal-pie">
+        <button class="btn btn-principal" disabled=${trabajando || !nota.trim()}
+          onClick=${mandar}>
+          ${trabajando ? 'Devolviendo…' : 'Devolver'}</button>
+        <button class="btn" disabled=${trabajando} onClick=${alCerrar}>Cancelar</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------- VACACIONES --------------------------------------------------- */
+
+/**
+ * Los dias que se va, contados en el navegador para verlos antes de guardar.
+ *
+ * El numero que vale es el que calcula el servidor; este es solo para que no
+ * haya que guardar a ciegas para saber cuantos dias salen. Los dos cuentan
+ * igual: de calendario incluyendo los dos extremos, y habiles sin sabados ni
+ * domingos. Ninguno descuenta festivos.
+ */
+function cuentaDias(desde, hasta) {
+  if (!desde || !hasta) return null;
+  const a = new Date(desde + 'T00:00:00');
+  const b = new Date(hasta + 'T00:00:00');
+  if (isNaN(a) || isNaN(b) || b < a) return null;
+  const UN_DIA = 86400000;
+  const calendario = Math.round((b - a) / UN_DIA) + 1;
+  let habiles = 0;
+  for (let d = new Date(a); d <= b; d = new Date(d.getTime() + UN_DIA)) {
+    const s = d.getDay();
+    if (s !== 0 && s !== 6) habiles++;
+  }
+  return { calendario, habiles };
+}
+
+function Vacaciones() {
+  const [d, setD] = useState(null);
+  const [fallo, setFallo] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [trabajando, setTrabajando] = useState(false);
+  const [form, setForm] = useState({
+    correo_ausente: '', correo_backup: '', desde: '', hasta: '', nota: ''
+  });
+
+  const traer = useCallback(async () => {
+    setFallo('');
+    try {
+      setD(await llamar('apiAusencias'));
+    } catch (e) { setFallo(String(e.message || e)); }
+  }, []);
+
+  useEffect(() => { traer(); }, [traer]);
+
+  const cambiar = (campo) => (e) =>
+    setForm((v) => Object.assign({}, v, { [campo]: e.target.value }));
+
+  const dias = cuentaDias(form.desde, form.hasta);
+  const completo = form.correo_ausente && form.correo_backup &&
+                   form.desde && form.hasta && dias &&
+                   form.correo_ausente !== form.correo_backup;
+
+  async function guardar() {
+    setTrabajando(true);
+    setFallo(''); setAviso('');
+    try {
+      const r = await llamar('apiGuardarAusencia', form);
+      setAviso('Registrada. ' + r.dias_habiles + ' días hábiles (' +
+               r.dias_calendario + ' de calendario). ' + r.cubiertas +
+               ' obligación(es) vencen en esas fechas y le aparecerán a quien cubre.');
+      setForm({ correo_ausente: '', correo_backup: '', desde: '', hasta: '', nota: '' });
+      await traer();
+    } catch (e) { setFallo(String(e.message || e)); }
+    finally { setTrabajando(false); }
+  }
+
+  async function cerrar(id) {
+    setTrabajando(true);
+    setFallo(''); setAviso('');
+    try {
+      await llamar('apiCerrarAusencia', id);
+      setAviso('Ausencia cerrada. Las obligaciones dejan de aparecerle a quien cubría.');
+      await traer();
+    } catch (e) { setFallo(String(e.message || e)); }
+    finally { setTrabajando(false); }
+  }
+
+  if (fallo && !d) return html`<div class="error">${fallo}</div>`;
+  if (!d) return html`<p class="vacio">Cargando…</p>`;
+
+  const gente = d.profesionales;
+
+  return html`<${Fragment}>
+    <div class="cab">
+      <h1>Vacaciones y ausencias</h1>
+      <span class="der">las obligaciones no cambian de hoja: le aparecen
+        a quien cubre mientras dure</span>
+    </div>
+
+    ${fallo ? html`<div class="error">${fallo}</div>` : null}
+    ${aviso ? html`<div class="ok">${aviso}</div>` : null}
+
+    <div class="panel">
+      <div class="panel-cab"><h2>Registrar una ausencia</h2></div>
+      <div class="formulario">
+        <label>Quién se va
+          <select value=${form.correo_ausente} onChange=${cambiar('correo_ausente')}>
+            <option value="">— elige —</option>
+            ${gente.map((p) => html`<option key=${p.correo} value=${p.correo}>
+              ${p.nombre}</option>`)}
+          </select>
+        </label>
+
+        <label>Desde
+          <input type="date" value=${form.desde} onChange=${cambiar('desde')} />
+        </label>
+
+        <label>Hasta
+          <input type="date" value=${form.hasta} onChange=${cambiar('hasta')} />
+        </label>
+
+        <label>Quién lo cubre
+          <select value=${form.correo_backup} onChange=${cambiar('correo_backup')}>
+            <option value="">— elige —</option>
+            ${gente.filter((p) => p.correo !== form.correo_ausente)
+                   .map((p) => html`<option key=${p.correo} value=${p.correo}>
+              ${p.nombre}</option>`)}
+          </select>
+        </label>
+
+        <label class="ancho">Nota (para qué queda escrito)
+          <input type="text" class="entrada ancha" value=${form.nota}
+            placeholder="vacaciones de fin de año"
+            onChange=${cambiar('nota')} />
+        </label>
+      </div>
+
+      <div class="panel-cab" style=${{ borderTop: '1px solid var(--borde)' }}>
+        <span class="sub">
+          ${dias
+            ? html`<b>${dias.habiles} días hábiles</b> · ${dias.calendario} de
+                calendario, contando el primero y el último. No descuenta festivos.`
+            : 'Elige las dos fechas para ver cuántos días son.'}
+        </span>
+        <span class="der">
+          <button class="btn btn-principal" disabled=${!completo || trabajando}
+            onClick=${guardar}>
+            ${trabajando ? 'Guardando…' : 'Registrar la ausencia'}</button>
+        </span>
+      </div>
+    </div>
+
+    <div class="panel" style=${{ marginTop: '16px' }}>
+      <div class="panel-cab"><h2>Las que hay</h2>
+        <span class="der">${d.ausencias.length}</span></div>
+      <table>
+        <thead><tr>
+          <th>Quién</th><th class="num">Desde</th><th class="num">Hasta</th>
+          <th class="num der">Días hábiles</th><th>La cubre</th>
+          <th>Estado</th><th>Nota</th><th class="der"></th>
+        </tr></thead>
+        <tbody>
+          ${d.ausencias.map((a) => html`<tr key=${a.id}>
+            <td><span class="ident">${a.nombre_ausente}</span></td>
+            <td class="num">${a.desde_texto}</td>
+            <td class="num">${a.hasta_texto}</td>
+            <td class="num der">${a.dias_habiles}
+              <span class="sub">${a.dias_calendario} cal.</span></td>
+            <td>${a.nombre_backup}</td>
+            <td><span class=${'pildora ' + (a.estado === 'CERRADA' ? 'p-APROBADA'
+                  : a.vigente ? 'p-ENVIADA' : 'p-PENDIENTE')}>
+              ${a.estado === 'CERRADA' ? 'cerrada'
+                : a.vigente ? 'en curso' : a.futura ? 'próxima' : 'terminada'}</span></td>
+            <td><span class="sub">${a.nota || '—'}</span></td>
+            <td class="der">${a.estado === 'ABIERTA'
+              ? html`<button class="btn" disabled=${trabajando}
+                  onClick=${() => cerrar(a.id)}>Cerrar</button>`
+              : html`<span class="sub">${a.cerrada_el}</span>`}</td>
+          </tr>`)}
+        </tbody>
+      </table>
+      ${!d.ausencias.length
+        ? html`<p class="vacio">No hay ninguna ausencia registrada.</p>`
+        : null}
+    </div>
   </${Fragment}>`;
 }
 

@@ -663,7 +663,10 @@ function apiGuardarCorreo(id, correosEscritos) {
 /** Busca una obligacion por id en las hojas que puedo ver. */
 function buscarObligacion(id) {
   var buscado = String(id || '').trim();
-  var hojas = misHojas();
+  // hojasQueAlcanzo, no misHojas: quien esta cubriendo a otro tiene que poder
+  // encontrar las obligaciones del ausente. Que pueda TOCARLAS lo decide
+  // exigeMia, que ademas comprueba las fechas.
+  var hojas = hojasQueAlcanzo();
   for (var i = 0; i < hojas.length; i++) {
     var ix = indices(hojas[i]);
     var datos = filas(hojas[i]);
@@ -682,6 +685,13 @@ function buscarObligacion(id) {
 function exigeMia(o) {
   if (puede('enviarAjenas')) return true;
   if (o._hoja === yo().hoja) return true;
+
+  // Estoy cubriendo a alguien? Entonces esta es mia, pero solo si vence
+  // dentro de las fechas de la ausencia: cubrir unas vacaciones no es
+  // quedarse con la hoja entera de la otra persona.
+  var c = coberturaDe(o);
+  if (c) return true;
+
   throw new Error('Esa obligación es de otra persona.');
 }
 
@@ -731,6 +741,7 @@ function decorar(o) {
     falta: faltaParaElCorreo(o),
     tiene_envio: !!String(o.hilo_id || '').trim(),
     tiene_sellado: !!listaIds(o.sellado_id).length,
+    sellados: listaIds(o.sellado_id).length,
     fecha_envio: fechaHoraTexto(o.fecha_envio),
     fecha_respuesta: fechaHoraTexto(o.fecha_respuesta),
     nota: String(o.nota || ''),
@@ -741,14 +752,42 @@ function decorar(o) {
 /** Todas las obligaciones que puedo ver, ya decoradas. */
 function listarMias() {
   var salida = [];
+  var vistas = {};
+
   misHojas().forEach(function (nombre) {
     var h = libro().getSheetByName(nombre);
     if (!h || h.getLastRow() < 2) return;
     registros(nombre).forEach(function (o) {
-      if (!String(o.id || '').trim()) return;
+      var id = String(o.id || '').trim();
+      if (!id) return;
+      vistas[id] = true;
       salida.push(decorar(o));
     });
   });
+
+  /* Lo que estoy cubriendo.
+     No se mueve ninguna fila: se anade a MI lista lo del ausente que vence
+     dentro de sus fechas, marcado con de quien es. Cuando la ausencia se
+     cierra, esto deja de devolver nada y la lista vuelve a ser la mia sola.
+     El filtro de vistas es para quien supervisa, que ya veia las tres hojas
+     y si no se le duplicarian. */
+  coberturasMias().forEach(function (c) {
+    var h = libro().getSheetByName(c.hoja);
+    if (!h || h.getLastRow() < 2) return;
+    registros(c.hoja).forEach(function (o) {
+      var id = String(o.id || '').trim();
+      if (!id || vistas[id]) return;
+      if (String(o.estado || '').toUpperCase() === ESTADO.APROBADA) return;
+      var v = aCero(o.vencimiento);
+      if (!v || v < c.desde || v > c.hasta) return;
+      vistas[id] = true;
+      var d = decorar(o);
+      d.cubriendo = c.de;
+      d.cubriendo_hasta = fechaTexto(c.hasta);
+      salida.push(d);
+    });
+  });
+
   salida.sort(function (a, b) {
     return String(a.vencimiento).localeCompare(String(b.vencimiento));
   });
@@ -767,6 +806,36 @@ function listarMias() {
 var MINIMO_ADJUNTO = 512;      // por debajo son firmas y logos, no documentos
 var MAX_SOPORTES = 10;
 var MAX_ADJUNTO_MB = 24;       // Gmail corta en 25
+
+/* ---------------------------------------------------------------------------
+   QUE CUENTA COMO SELLADO, Y QUE ES DECORACION DEL CORREO
+
+   El sellado es el documento que la oficina devuelve: la declaracion con el
+   sello de recibido. No es el logo de la firma de quien escribe.
+
+   Hasta aqui el unico filtro era pesar mas de 512 bytes, y con eso entraba
+   cualquier logo: el de la firma del banco pesa de sobra. Al abrir el sellado
+   salia la imagen del logo en vez de la declaracion.
+
+   Ahora hay tres filtros, y el primero es el que de verdad importa:
+
+   1. las imagenes incrustadas en el cuerpo no se piden siquiera
+      (includeInlineImages: false), y ahi se queda fuera toda la firma;
+   2. los nombres que delatan decoracion;
+   3. un peso minimo, distinto segun lo que sea: un PDF de una pagina baja de
+      los 80 KB con facilidad, pero una FOTO del sellado hecha con el telefono
+      no baja nunca, de modo que una imagen ligera es un logo.
+   --------------------------------------------------------------------------- */
+
+var MINIMO_SELLADO_DOC = 5 * 1024;        // un PDF o un Word de verdad
+var MINIMO_SELLADO_IMAGEN = 80 * 1024;    // una foto del sello, no un logotipo
+
+/** Nombres que pone el propio correo, no una persona. */
+var NOMBRE_DECORACION =
+  /^(image|imagen|img|logo|logotipo|firma|signature|banner|encabezado|footer|header|pie)[-_ ]?\d*\.(png|jpe?g|gif|bmp|webp|svg)$/i;
+
+/** Lo que nunca es un sellado, por mucho que venga adjunto. */
+var EXTENSION_NO_SELLADO = /\.(p7s|p7m|asc|sig|vcf|ics|eml|msg)$/i;
 
 /** La carpeta donde va el soporte: <clase>/<municipio>/<impuesto>. */
 function carpetaDe(clase, municipio, impuesto) {
@@ -1115,14 +1184,50 @@ function cuentaComoRespuesta(mensaje, indice, miCorreo) {
   return tieneAdjuntoUtil(mensaje);
 }
 
-function tieneAdjuntoUtil(mensaje) {
+/**
+ * Los adjuntos de un mensaje que pueden ser el sellado.
+ *
+ * Un solo sitio donde se decide, porque antes el criterio estaba escrito dos
+ * veces con dos numeros distintos y eso fue parte del problema.
+ */
+function adjuntosDeSellado(mensaje) {
+  var adj;
   try {
-    var adj = mensaje.getAttachments();
-    for (var i = 0; i < adj.length; i++) {
-      if (adj[i].getSize() >= MINIMO_ADJUNTO) return true;
+    // ESTA es la linea que deja fuera el logo de la firma. Sin ella, Gmail
+    // devuelve las imagenes del cuerpo del correo como si fueran adjuntos.
+    adj = mensaje.getAttachments({ includeInlineImages: false,
+                                   includeAttachments: true });
+  } catch (e) {
+    return [];                            // si no se puede leer, no hay nada
+  }
+
+  var utiles = [];
+  for (var i = 0; i < adj.length; i++) {
+    var a = adj[i];
+    var nombre = String(a.getName() || '');
+    var tipo = String(a.getContentType() || '').toLowerCase();
+    var peso = 0;
+    try { peso = a.getSize(); } catch (e) { continue; }
+
+    if (NOMBRE_DECORACION.test(nombre)) continue;
+    if (EXTENSION_NO_SELLADO.test(nombre)) continue;
+
+    if (tipo.indexOf('image/') === 0) {
+      // Un GIF o un SVG en un correo es decoracion, nunca un documento.
+      if (tipo === 'image/gif' || tipo === 'image/svg+xml') continue;
+      if (peso < MINIMO_SELLADO_IMAGEN) continue;
+      utiles.push(a);
+      continue;
     }
-  } catch (e) { /* si no se puede leer, no cuenta */ }
-  return false;
+
+    if (peso < MINIMO_SELLADO_DOC) continue;
+    utiles.push(a);
+  }
+  return utiles;
+}
+
+function tieneAdjuntoUtil(mensaje) {
+  return adjuntosDeSellado(mensaje).length > 0;
 }
 
 /** Revisa los hilos y guarda lo que haya llegado. Por lotes. */
@@ -1164,9 +1269,7 @@ function apiRevisarRespuestas() {
         nuevos++;
         fecha = m.getDate();
         de = String(m.getFrom() || '');
-        m.getAttachments().forEach(function (a) {
-          if (a.getSize() >= MINIMO_ADJUNTO) adjuntos.push(a);
-        });
+        adjuntosDeSellado(m).forEach(function (a) { adjuntos.push(a); });
       }
 
       if (!nuevos && ultimo === visto) return;
@@ -1215,12 +1318,78 @@ function apiRevisarRespuestas() {
 }
 
 /** El enlace para abrir un sellado desde la pantalla. */
-function apiEnlaceSellado(id) {
+function apiEnlaceSellado(id, cual) {
   var o = buscarObligacion(id);
   var l = o ? listaIds(o.sellado_id) : [];
-  if (!l.length) throw new Error('Esa obligación todavía no tiene sellado.');
+  if (!l.length) {
+    throw new Error('Esa obligación no tiene sellado: respondieron sin adjuntar ' +
+                    'nada, o lo que adjuntaron era la firma del correo.');
+  }
   exigeMia(o);
-  return 'https://drive.google.com/file/d/' + l[0] + '/view';
+  var i = Number(cual || 0);
+  if (!(i >= 0 && i < l.length)) i = 0;
+  return 'https://drive.google.com/file/d/' + l[i] + '/view';
+}
+
+/**
+ * Desengancha los sellados que en realidad eran logos.
+ *
+ * Mientras el filtro estuvo mal, se guardo como sellado lo que viniera, y en
+ * las hojas quedaron apuntados logos de firmas. Esto los quita de la columna
+ * sellado_id aplicando el criterio de ahora.
+ *
+ * NO borra nada de Drive: solo deja de llamarlos sellados. Si alguno se
+ * desengancha por error, el archivo sigue en su carpeta.
+ */
+function limpiarSelladosFalsos() {
+  var l = [], revisados = 0, quitados = 0;
+
+  misHojas().forEach(function (nombre) {
+    var h = libro().getSheetByName(nombre);
+    if (!h || h.getLastRow() < 2) return;
+
+    registros(nombre).forEach(function (o) {
+      var ids = listaIds(o.sellado_id);
+      if (!ids.length) return;
+
+      var buenos = [];
+      ids.forEach(function (fid) {
+        revisados++;
+        var f;
+        try { f = DriveApp.getFileById(fid); }
+        catch (e) {
+          l.push('  ? ' + fid + ': no se pudo abrir, se deja');
+          buenos.push(fid);
+          return;
+        }
+        var nom = f.getName(), tipo = String(f.getMimeType() || '').toLowerCase();
+        var peso = f.getSize();
+        var esImagen = tipo.indexOf('image/') === 0;
+        var sobra = NOMBRE_DECORACION.test(nom) ||
+                    EXTENSION_NO_SELLADO.test(nom) ||
+                    tipo === 'image/gif' || tipo === 'image/svg+xml' ||
+                    (esImagen && peso < MINIMO_SELLADO_IMAGEN) ||
+                    (!esImagen && peso < MINIMO_SELLADO_DOC);
+        if (sobra) {
+          quitados++;
+          l.push('  - ' + o.municipio + ' ' + o.impuesto + ' ' + o.periodo +
+                 ': fuera "' + nom + '" (' + Math.round(peso / 1024) + ' KB, ' + tipo + ')');
+        } else {
+          buenos.push(fid);
+        }
+      });
+
+      if (buenos.length !== ids.length) {
+        escribirCampos(nombre, o._fila, { sellado_id: buenos.join(',') });
+      }
+    });
+  });
+
+  var cab = 'Sellados revisados: ' + revisados + '. Desenganchados: ' + quitados + '.';
+  if (!quitados) l.push('  (ninguno sobraba)');
+  l.push('', 'Los archivos siguen en Drive. Solo dejaron de contar como sellado.');
+  Logger.log(cab + '\n' + l.join('\n'));
+  return cab + '\n' + l.join('\n');
 }
 
 /* ===========================================================================
@@ -1400,14 +1569,20 @@ function apiInicio() {
   if (!q.activo) {
     return { yo: q, error: 'Tu correo está en USUARIOS con activo = NO.' };
   }
-  if (!q.hoja && !puede('verTodo')) {
+  if (!q.hoja && !puede('verTodo') && !coberturasMias().length) {
     return { yo: q, error: 'Tu correo no tiene una hoja asignada. Habla con el administrador.' };
   }
 
   var lista = listarMias();
+  var cob = coberturasMias();
   return {
     yo: { correo: q.correo, nombre: q.nombre, perfil: q.perfil,
-          supervisa: puede('verTodo') },
+          supervisa: puede('verTodo'),
+          gestiona_ausencias: puede('gestionarAusencias'),
+          aprueba: puede('aprobar') },
+    cubriendo: cob.map(function (c) {
+      return { de: c.de, hasta: fechaTexto(c.hasta) };
+    }),
     modo: entorno(),
     filas: lista,
     conteos: conteos(lista),
@@ -1762,6 +1937,455 @@ function apiAlertas() {
     cortes: cortes,
     generado: fechaHoraTexto(new Date())
   };
+}
+
+/* ===========================================================================
+   15. LAS AUSENCIAS, Y QUIEN CUBRE
+
+   Quien se va, desde cuando, hasta cuando y quien lo cubre.
+
+   LAS OBLIGACIONES NO SE MUEVEN DE HOJA. Mientras la ausencia esta abierta,
+   las del ausente que vencen dentro de esas fechas le aparecen TAMBIEN a su
+   backup, marcadas, y al cerrarla desaparecen de su lista solas.
+
+   Mover las filas de una hoja a otra parecia lo simple y no lo es: cada
+   movimiento reescribe dos hojas, y si falla por la mitad quedan obligaciones
+   duplicadas o sin dueno, que es la peor averia posible aqui. Asi no hay nada
+   que deshacer, porque no se ha tocado nada.
+
+   Por eso la columna `movidas` de la hoja AUSENCIAS se queda vacia: estaba
+   pensada para el otro diseno, y se conserva para no desalinear la hoja.
+   =========================================================================== */
+
+var AUSENCIA = { ABIERTA: 'ABIERTA', CERRADA: 'CERRADA' };
+
+/** Un dia, en milisegundos. */
+var UN_DIA = 86400000;
+
+/** La fecha de hoy a las cero horas, que es con la que se compara todo. */
+function hoyCero() {
+  var d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function aCero(v) {
+  var d = normFecha(v);
+  if (!d) return null;
+  var c = new Date(d);
+  c.setHours(0, 0, 0, 0);
+  return c;
+}
+
+/** Dias de calendario, contando el primero y el ultimo. */
+function diasDeCalendario(desde, hasta) {
+  var a = aCero(desde), b = aCero(hasta);
+  if (!a || !b) return 0;
+  return Math.round((b - a) / UN_DIA) + 1;
+}
+
+/**
+ * Dias habiles: sin sabados ni domingos.
+ *
+ * Es el numero que de verdad importa para unas vacaciones, y no coincide con
+ * el de calendario. No descuenta los festivos de Colombia: para eso habria
+ * que mantener el calendario de festivos cada ano, y una cifra que se queda
+ * vieja sin avisar es peor que no darla. El de calendario va al lado.
+ */
+function diasHabiles(desde, hasta) {
+  var a = aCero(desde), b = aCero(hasta);
+  if (!a || !b || b < a) return 0;
+  var n = 0;
+  for (var d = new Date(a); d <= b; d = new Date(d.getTime() + UN_DIA)) {
+    var s = d.getDay();
+    if (s !== 0 && s !== 6) n++;
+  }
+  return n;
+}
+
+/** El nombre de una persona, por su correo. El correo si no esta en USUARIOS. */
+function nombreDe(correo) {
+  var c = String(correo || '').trim().toLowerCase();
+  if (!c) return '';
+  var ix = indices(HOJA.USUARIOS);
+  var f = filas(HOJA.USUARIOS).filter(function (x) {
+    return String(x[ix.correo] || '').trim().toLowerCase() === c;
+  })[0];
+  return f && String(f[ix.nombre] || '').trim() ? String(f[ix.nombre]).trim() : c;
+}
+
+/* Las ausencias se leen una vez por ejecucion.
+   coberturaDe() se pregunta por CADA obligacion de la lista; sin esto, cada
+   pregunta releeria la hoja entera y la pantalla tardaria lo que tarda
+   multiplicado por el numero de filas. */
+var _ausencias = null;
+var _coberturas = null;
+
+/** Todas las ausencias de la hoja, ya legibles. */
+function leerAusencias() {
+  if (_ausencias) return _ausencias;
+
+  var crudas;
+  try {
+    crudas = registros(HOJA.AUSENCIAS);
+  } catch (e) {
+    // La hoja puede no existir todavia. Que falte no puede tumbar la
+    // pantalla de quien solo venia a enviar sus declaraciones.
+    _ausencias = [];
+    return _ausencias;
+  }
+
+  var hoy = hoyCero();
+  _ausencias = crudas
+    .filter(function (a) { return String(a.id || '').trim(); })
+    .map(function (a) {
+      var desde = aCero(a.desde), hasta = aCero(a.hasta);
+      var estado = String(a.estado || '').trim().toUpperCase() || AUSENCIA.ABIERTA;
+      return {
+        id: String(a.id).trim(),
+        _fila: a._fila,
+        correo_ausente: String(a.correo_ausente || '').trim().toLowerCase(),
+        nombre_ausente: nombreDe(a.correo_ausente),
+        correo_backup: String(a.correo_backup || '').trim().toLowerCase(),
+        nombre_backup: nombreDe(a.correo_backup),
+        desde: desde, hasta: hasta,
+        desde_texto: fechaTexto(desde), hasta_texto: fechaTexto(hasta),
+        estado: estado,
+        dias_calendario: diasDeCalendario(desde, hasta),
+        dias_habiles: diasHabiles(desde, hasta),
+        vigente: estado === AUSENCIA.ABIERTA && !!desde && !!hasta &&
+                 desde <= hoy && hoy <= hasta,
+        futura: estado === AUSENCIA.ABIERTA && !!desde && desde > hoy,
+        registrada_por: String(a.registrada_por || ''),
+        registrada_el: fechaHoraTexto(a.registrada_el),
+        cerrada_el: fechaHoraTexto(a.cerrada_el),
+        nota: String(a.nota || '')
+      };
+    });
+  return _ausencias;
+}
+
+/** Olvidar lo leido, para cuando se acaba de escribir una ausencia. */
+function olvidarAusencias() {
+  _ausencias = null;
+  _coberturas = null;
+}
+
+/**
+ * Las coberturas que me tocan hoy: de quien soy backup, y entre que fechas.
+ *
+ * Solo las vigentes. Una ausencia que empieza el mes que viene no me pone
+ * todavia nada en la pantalla, y una cerrada tampoco.
+ */
+function coberturasMias() {
+  if (_coberturas) return _coberturas;
+  var q = yo();
+  if (!q.correo) { _coberturas = []; return _coberturas; }
+  _coberturas = leerAusencias().filter(function (a) {
+    return a.vigente && a.correo_backup === q.correo && a.correo_ausente;
+  }).map(function (a) {
+    return {
+      hoja: hojaDe(a.correo_ausente),
+      de: a.nombre_ausente,
+      correo: a.correo_ausente,
+      desde: a.desde, hasta: a.hasta,
+      ausencia: a.id
+    };
+  }).filter(function (c) { return c.hoja; });
+  return _coberturas;
+}
+
+/** Las hojas que alcanzo: las mias, y las de quien estoy cubriendo. */
+function hojasQueAlcanzo() {
+  var l = misHojas();
+  coberturasMias().forEach(function (c) {
+    if (l.indexOf(c.hoja) < 0) l.push(c.hoja);
+  });
+  return l;
+}
+
+/** Cubro esta obligacion? Solo si vence dentro de las fechas de la ausencia. */
+function coberturaDe(o) {
+  var vence = aCero(o.vencimiento);
+  if (!vence) return null;
+  var c = coberturasMias().filter(function (x) {
+    return x.hoja === o._hoja && x.desde <= vence && vence <= x.hasta;
+  })[0];
+  return c || null;
+}
+
+function apiAusencias() {
+  if (!puede('gestionarAusencias')) {
+    throw new Error('Las ausencias las registra quien supervisa.');
+  }
+  var l = leerAusencias();
+  l.sort(function (a, b) { return (b.desde || 0) - (a.desde || 0); });
+  return {
+    ausencias: l,
+    profesionales: profesionales().map(function (p) {
+      return { correo: p.correo, nombre: nombreDe(p.correo), hoja: p.hoja };
+    }),
+    generado: fechaHoraTexto(new Date())
+  };
+}
+
+/**
+ * Registra una ausencia.
+ *
+ * Valida antes de escribir, porque una ausencia mal puesta no se nota: lo que
+ * se nota es que las obligaciones de alguien no le aparecen a nadie.
+ */
+function apiGuardarAusencia(d) {
+  if (!puede('gestionarAusencias')) {
+    throw new Error('Las ausencias las registra quien supervisa.');
+  }
+  var dato = d || {};
+  var ausente = String(dato.correo_ausente || '').trim().toLowerCase();
+  var backup = String(dato.correo_backup || '').trim().toLowerCase();
+  var desde = aCero(dato.desde), hasta = aCero(dato.hasta);
+
+  if (!ausente) throw new Error('Falta quien se va.');
+  if (!backup) throw new Error('Falta quien lo cubre.');
+  if (ausente === backup) throw new Error('Nadie se cubre a si mismo.');
+  if (!desde) throw new Error('La fecha de ida no se entiende.');
+  if (!hasta) throw new Error('La fecha de vuelta no se entiende.');
+  if (hasta < desde) throw new Error('La vuelta es antes de la ida.');
+
+  var correos = profesionales().map(function (p) {
+    return String(p.correo || '').trim().toLowerCase();
+  });
+  if (correos.indexOf(ausente) < 0) {
+    throw new Error('Quien se va no es uno de los profesionales con hoja.');
+  }
+  if (correos.indexOf(backup) < 0) {
+    throw new Error('Quien cubre no es uno de los profesionales con hoja.');
+  }
+
+  // Dos ausencias abiertas de la misma persona a la vez dejarian sin definir
+  // quien cubre que.
+  var choque = leerAusencias().filter(function (a) {
+    return a.estado === AUSENCIA.ABIERTA && a.correo_ausente === ausente &&
+           a.desde && a.hasta && desde <= a.hasta && a.desde <= hasta;
+  })[0];
+  if (choque) {
+    throw new Error('Ya hay una ausencia abierta de esa persona del ' +
+                    choque.desde_texto + ' al ' + choque.hasta_texto + '.');
+  }
+
+  var id = 'AUS-' + Utilities.formatDate(new Date(), 'America/Bogota', 'yyyyMMdd-HHmmss');
+  agregarFilas(HOJA.AUSENCIAS, [[
+    id, ausente, desde, hasta, backup, AUSENCIA.ABIERTA,
+    '',                                  // movidas: no se mueve nada, a proposito
+    yo().correo || 'sistema', new Date(), '', String(dato.nota || '')
+  ]]);
+  olvidarAusencias();
+
+  var cuantas = obligacionesQueCubre(hojaDe(ausente), desde, hasta);
+  registrar('', EVENTO.AVISO, 'Ausencia ' + id + ': ' + nombreDe(ausente) +
+    ' del ' + fechaTexto(desde) + ' al ' + fechaTexto(hasta) +
+    ', cubre ' + nombreDe(backup) + '. ' + cuantas + ' obligacion(es) en ese rango.');
+
+  return { id: id, cubiertas: cuantas,
+           dias_calendario: diasDeCalendario(desde, hasta),
+           dias_habiles: diasHabiles(desde, hasta) };
+}
+
+/** Cuantas obligaciones de esa hoja vencen entre esas dos fechas. */
+function obligacionesQueCubre(hoja, desde, hasta) {
+  if (!hoja) return 0;
+  var h = libro().getSheetByName(hoja);
+  if (!h || h.getLastRow() < 2) return 0;
+  var a = aCero(desde), b = aCero(hasta);
+  return registros(hoja).filter(function (o) {
+    if (!String(o.id || '').trim()) return false;
+    if (String(o.estado || '').toUpperCase() === ESTADO.APROBADA) return false;
+    var v = aCero(o.vencimiento);
+    return v && a <= v && v <= b;
+  }).length;
+}
+
+function apiCerrarAusencia(id) {
+  if (!puede('gestionarAusencias')) {
+    throw new Error('Las ausencias las cierra quien supervisa.');
+  }
+  var a = leerAusencias().filter(function (x) { return x.id === String(id).trim(); })[0];
+  if (!a) throw new Error('No existe la ausencia ' + id);
+  if (a.estado === AUSENCIA.CERRADA) throw new Error('Esa ausencia ya estaba cerrada.');
+
+  escribirCampos(HOJA.AUSENCIAS, a._fila,
+    { estado: AUSENCIA.CERRADA, cerrada_el: new Date() });
+  olvidarAusencias();
+  registrar('', EVENTO.AVISO, 'Ausencia ' + a.id + ' cerrada. ' +
+    nombreDe(a.correo_backup) + ' deja de cubrir a ' + nombreDe(a.correo_ausente) + '.');
+  return { id: a.id };
+}
+
+/* ===========================================================================
+   16. EL TABLERO DE QUIEN SUPERVISA
+
+   El Profesional III no trabaja obligaciones: mira como van las de los tres.
+   Lo que necesita es distinto de una lista, y por eso es otra pantalla: en
+   que estado esta cada cosa, que se vencio, que valores se liquidaron y cual
+   falta, y quien respondio sin mandar el sellado.
+   =========================================================================== */
+
+function metricasDe(lista) {
+  var m = {
+    total: lista.length,
+    pendiente: 0, lista: 0, enviada: 0, respondida: 0, aprobada: 0, devuelta: 0,
+    vencidas: 0, vencen_7: 0,
+    sin_soporte: 0, faltan_datos: 0,
+    sin_valor: 0, valor_total: 0,
+    respondidas_sin_sellado: 0, con_sellado: 0
+  };
+
+  lista.forEach(function (o) {
+    var e = String(o.estado || '').toUpperCase();
+    if (e === ESTADO.PENDIENTE) m.pendiente++;
+    else if (e === ESTADO.LISTA) m.lista++;
+    else if (e === ESTADO.ENVIADA) m.enviada++;
+    else if (e === ESTADO.RESPONDIDA) m.respondida++;
+    else if (e === ESTADO.APROBADA) m.aprobada++;
+    else if (e === ESTADO.DEVUELTA) m.devuelta++;
+
+    var abierta = e !== ESTADO.APROBADA;
+    if (abierta && o.dias !== null && o.dias < 0) m.vencidas++;
+    if (abierta && o.dias !== null && o.dias >= 0 && o.dias <= 7) m.vencen_7++;
+    if (abierta && !o.soportes) m.sin_soporte++;
+    if (abierta && o.falta.length) m.faltan_datos++;
+
+    if (o.valor === null || o.valor === '') { if (abierta) m.sin_valor++; }
+    else m.valor_total += Number(o.valor) || 0;
+
+    if (o.tiene_sellado) m.con_sellado++;
+    else if (o.fecha_respuesta) m.respondidas_sin_sellado++;
+  });
+
+  return m;
+}
+
+/**
+ * El tablero. Los totales, el desglose por profesional y las ausencias.
+ */
+function apiTablero() {
+  if (!puede('verTodo')) {
+    throw new Error('El tablero es para quien supervisa.');
+  }
+
+  var porPersona = [];
+  var todas = [];
+
+  profesionales().forEach(function (p) {
+    var h = libro().getSheetByName(p.hoja);
+    var suyas = [];
+    if (h && h.getLastRow() >= 2) {
+      registros(p.hoja).forEach(function (o) {
+        if (!String(o.id || '').trim()) return;
+        suyas.push(decorar(o));
+      });
+    }
+    todas = todas.concat(suyas);
+    porPersona.push({
+      hoja: p.hoja,
+      correo: p.correo,
+      nombre: nombreDe(p.correo),
+      metricas: metricasDe(suyas)
+    });
+  });
+
+  var aus = leerAusencias().filter(function (a) {
+    return a.estado === AUSENCIA.ABIERTA;
+  });
+
+  return {
+    total: metricasDe(todas),
+    personas: porPersona,
+    ausencias: aus,
+    modo: entorno(),
+    generado: fechaHoraTexto(new Date())
+  };
+}
+
+/**
+ * Las obligaciones con su valor, para revisarlo.
+ *
+ * Es la lista que mira quien supervisa cuando comprueba lo que se liquido:
+ * trae de quien es cada una y quien escribio la cifra, que es lo que permite
+ * preguntar por ella.
+ */
+function apiValoresParaRevisar(filtro) {
+  if (!puede('verTodo')) {
+    throw new Error('Esta revision es para quien supervisa.');
+  }
+  var cual = String(filtro || 'todas');
+  var salida = [];
+
+  profesionales().forEach(function (p) {
+    var h = libro().getSheetByName(p.hoja);
+    if (!h || h.getLastRow() < 2) return;
+    registros(p.hoja).forEach(function (o) {
+      if (!String(o.id || '').trim()) return;
+      var d = decorar(o);
+      if (String(d.estado).toUpperCase() === ESTADO.APROBADA) return;
+      if (cual === 'sin_valor' && d.valor !== null) return;
+      if (cual === 'con_valor' && d.valor === null) return;
+      d.de = nombreDe(p.correo);
+      d.de_hoja = p.hoja;
+      salida.push(d);
+    });
+  });
+
+  salida.sort(function (a, b) {
+    return String(a.vencimiento).localeCompare(String(b.vencimiento));
+  });
+  return { filas: salida, generado: fechaHoraTexto(new Date()) };
+}
+
+/**
+ * Devolver una obligacion al profesional, con el motivo.
+ *
+ * La nota no es opcional: una obligacion que vuelve sin decir por que obliga
+ * a adivinar, y se devuelve otra vez igual.
+ */
+function apiDevolver(id, nota) {
+  if (!puede('aprobar')) {
+    throw new Error('Devolver una obligacion es de quien supervisa.');
+  }
+  var motivo = String(nota || '').trim();
+  if (!motivo) throw new Error('Escribe por que la devuelves.');
+
+  var o = buscarObligacion(id);
+  if (!o) throw new Error('No existe la obligación ' + id);
+  var de = String(o.estado || '').toUpperCase();
+  if (!puedePasar(de, ESTADO.DEVUELTA)) {
+    throw new Error('Una obligación en ' + de + ' no se puede devolver.');
+  }
+
+  escribirCampos(o._hoja, o._fila, { estado: ESTADO.DEVUELTA, nota: motivo });
+  registrar(id, EVENTO.DEVUELTA, motivo);
+  return { id: id, fila: decorar(buscarObligacion(id)) };
+}
+
+/**
+ * Cerrar una obligacion: el sellado esta y esta bien.
+ *
+ * Hacia falta. Todas las pantallas filtran por estado !== APROBADA, pero no
+ * habia forma de aprobar nada, asi que nada salia nunca de las listas.
+ */
+function apiAprobar(id) {
+  if (!puede('aprobar')) {
+    throw new Error('Aprobar una obligacion es de quien supervisa.');
+  }
+  var o = buscarObligacion(id);
+  if (!o) throw new Error('No existe la obligación ' + id);
+  var de = String(o.estado || '').toUpperCase();
+  if (!puedePasar(de, ESTADO.APROBADA)) {
+    throw new Error('Una obligación en ' + de + ' no se puede aprobar. ' +
+                    'Solo se cierra lo que ya respondieron.');
+  }
+  escribirCampos(o._hoja, o._fila, { estado: ESTADO.APROBADA });
+  registrar(id, EVENTO.APROBADA, 'cerrada por ' + (yo().correo || 'sistema'));
+  return { id: id, fila: decorar(buscarObligacion(id)) };
 }
 
 /**
