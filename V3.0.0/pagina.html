@@ -1,4 +1,4 @@
-<!-- SINAV-VERSION: pagina v3.0.3 · 2026-11-29 -->
+<!-- SINAV-VERSION: pagina v3.0.4 · 2026-11-29 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -44,6 +44,60 @@
    --------------------------------------------------------------------------- */
 var _yaHayFallo = false;
 
+/**
+ * Que navegador es, y que sabe hacer.
+ *
+ * Un "SyntaxError: Unexpected token '{'" no se puede localizar a ciegas: o el
+ * codigo esta roto, o el navegador no entiende el codigo. Esto distingue las
+ * dos cosas. Cada prueba mete una pieza de JavaScript moderno por eval, que
+ * es la unica forma de preguntar por SINTAXIS: si el navegador no la sabe
+ * leer, eval lanza y queda dicho cual es.
+ *
+ * Todo en ES5, que es lo que entiende cualquier navegador. Esta funcion tiene
+ * que correr sobre todo cuando las demas no pueden.
+ */
+function _informeNavegador() {
+  var l = [];
+
+  try {
+    l.push(String(navigator.userAgent));
+  } catch (x) {
+    l.push('(no se pudo leer el navegador)');
+  }
+
+  var libs = [];
+  libs.push('React: ' + (typeof React === 'undefined' ? 'NO lleg\u00f3' : 'ok'));
+  libs.push('ReactDOM: ' + (typeof ReactDOM === 'undefined' ? 'NO lleg\u00f3' : 'ok'));
+  libs.push('htm: ' + (typeof htm === 'undefined' ? 'NO lleg\u00f3' : 'ok'));
+  l.push('Librer\u00edas &rarr; ' + libs.join(' \u00b7 '));
+
+  function sabe(etiqueta, trozo) {
+    try {
+      eval(trozo);
+      return etiqueta + ': s\u00ed';
+    } catch (x) {
+      return '<b>' + etiqueta + ': NO</b>';
+    }
+  }
+
+  try {
+    l.push('JavaScript moderno &rarr; ' + [
+      sabe('const/let', 'let _p1 = 1;'),
+      sabe('desestructurar', 'var _p2 = {a:1}; var {a:_p3} = _p2;'),
+      sabe('funci\u00f3n flecha', 'var _p4 = () => 1;'),
+      sabe('plantilla', 'var _p6 = `x`;'),
+      sabe('resto/propagaci\u00f3n', 'function _p7(...r) { return r; }'),
+      sabe('async/await', 'var _p8 = async function () { return 1; };'),
+      sabe('encadenado opcional', 'var _p9 = ({}).a?.b;')
+    ].join(' \u00b7 '));
+  } catch (x) {
+    l.push('JavaScript moderno &rarr; no se pudo comprobar (' +
+           (x && x.message ? x.message : String(x)) + ')');
+  }
+
+  return l.join('<br>');
+}
+
 function mostrarFallo(donde, e) {
   if (_yaHayFallo) return;
   _yaHayFallo = true;
@@ -56,6 +110,7 @@ function mostrarFallo(donde, e) {
     '<br><b>Qué pasó:</b> ' + msg +
     (pila ? '<br><br><pre style="white-space:pre-wrap;font-size:12px">' +
             pila + '</pre>' : '') +
+    '<br><br><b>El navegador:</b><br>' + _informeNavegador() +
     '<br><br>Si esto no se entiende, cópialo tal cual y mándalo.</div></main>';
 
   function pintar() {
@@ -74,8 +129,19 @@ function mostrarFallo(donde, e) {
   else document.addEventListener('DOMContentLoaded', pintar);
 }
 
+/*
+ * El archivo y la linea son lo unico que localiza un SyntaxError, y el
+ * manejador los estaba tirando. Si el archivo es una direccion de CDN, el
+ * roto esta en la libreria; si es la propia pagina, el numero de linea dice
+ * donde mirar.
+ */
 window.addEventListener('error', function (ev) {
-  mostrarFallo('al cargar la página', ev.error || ev.message);
+  var donde = 'al cargar la página';
+  if (ev.filename) {
+    donde += '<br><b>Archivo:</b> ' + ev.filename +
+             '<br><b>Línea:</b> ' + ev.lineno + ', columna ' + ev.colno;
+  }
+  mostrarFallo(donde, ev.error || ev.message);
 });
 window.addEventListener('unhandledrejection', function (ev) {
   mostrarFallo('en una llamada al servidor', ev.reason);
@@ -243,7 +309,7 @@ const { createElement, useState, useEffect, useRef, useCallback, Fragment } = Re
 const html = htm.bind(createElement);
 
 /** La version de ESTE archivo. Se ve abajo a la izquierda y en probarPagina(). */
-const VERSION = 'v3.0.3 · 2026-11-29';
+const VERSION = 'v3.0.4 · 2026-11-29';
 
 /** google.script.run, pero con promesas. */
 function llamar(fn, ...args) {
