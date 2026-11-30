@@ -814,7 +814,9 @@ function listarMias() {
       var id = String(o.id || '').trim();
       if (!id) return;
       vistas[id] = true;
-      salida.push(decorar(o));
+      var d = decorar(o);
+      d.hoja = nombre;            // para agrupar por profesional sin releer
+      salida.push(d);
     });
   });
 
@@ -835,6 +837,7 @@ function listarMias() {
       if (!v || v < c.desde || v > c.hasta) return;
       vistas[id] = true;
       var d = decorar(o);
+      d.hoja = c.hoja;
       d.cubriendo = c.de;
       d.cubriendo_hasta = fechaTexto(c.hasta);
       salida.push(d);
@@ -1793,7 +1796,12 @@ function apiInicio() {
     filas: lista,
     conteos: conteos(lista),
     cuota: { usada: cuotaUsada(), tope: CUOTA_DIARIA },
-    logo: apiLogo(),
+    // El logo NO va aqui: lo pide la pantalla aparte, ya pintada. Leerlo de
+    // Drive y mandarlo en base64 retrasaba el arranque entero por una imagen.
+    logo: '',
+    // Quien supervisa abre en el Tablero: se manda hecho con las filas que ya
+    // se leyeron, y asi la pantalla no tiene que pedirlo por separado.
+    tablero: puede('verTodo') ? tableroDesde(lista) : null,
     generado: fechaHoraTexto(new Date())
   };
 }
@@ -1835,21 +1843,98 @@ function apiGuardarValor(id, valor) {
 }
 
 /** El logo de la aplicacion, como data URI. Se cachea seis horas. */
+/**
+ * El logo, como data URI.
+ *
+ * Se guarda PARTIDO EN TROZOS. Una clave de cache no admite mas de 100 KB, y
+ * antes, si el logo pasaba de ahi, sencillamente no se guardaba: cada vez que
+ * alguien abria la aplicacion se volvia a leer el archivo de Drive y a
+ * convertirlo, que es de lo mas lento que hay aqui, y nada lo decia.
+ *
+ * Ya no viaja dentro de apiInicio: la pantalla lo pide aparte cuando ya
+ * esta pintada. El logo es lo menos importante de la pantalla y estaba
+ * retrasando lo demas.
+ */
+var TROZO_CACHE = 90000;
+var MAX_TROZOS = 12;
+
 function apiLogo() {
   var id = idDePropiedad('logo_id');
   if (!id) return '';
   var cache = CacheService.getScriptCache();
-  var guardado = cache.get('logo:' + id);
-  if (guardado) return guardado;
+
+  var cuantos = Number(cache.get('logo:n:' + id)) || 0;
+  if (cuantos) {
+    var partes = [];
+    for (var i = 0; i < cuantos; i++) {
+      var t = cache.get('logo:' + i + ':' + id);
+      if (t === null) { partes = null; break; }   // caduco a medias
+      partes.push(t);
+    }
+    if (partes) return partes.join('');
+  }
+
   try {
     var b = DriveApp.getFileById(id).getBlob();
     var uri = 'data:' + b.getContentType() + ';base64,' +
               Utilities.base64Encode(b.getBytes());
-    if (uri.length < 95000) cache.put('logo:' + id, uri, 21600);
+
+    var n = Math.ceil(uri.length / TROZO_CACHE);
+    if (n <= MAX_TROZOS) {
+      for (var j = 0; j < n; j++) {
+        cache.put('logo:' + j + ':' + id,
+                  uri.substr(j * TROZO_CACHE, TROZO_CACHE), 21600);
+      }
+      cache.put('logo:n:' + id, String(n), 21600);
+    }
     return uri;
   } catch (e) {
     return '';
   }
+}
+
+/**
+ * Cuanto pesa el logo y si se esta guardando en memoria.
+ *
+ * Un logo que no cabe en la memoria se relee de Drive en cada apertura, y eso
+ * se nota en el tiempo de carga sin que nada lo explique.
+ */
+function diagnosticarLogo() {
+  var l = [];
+  var id = idDePropiedad('logo_id');
+  if (!id) {
+    l.push('No hay logo_id en CONFIG. La pantalla muestra el nombre y ya.');
+    Logger.log(l.join('\n'));
+    return l.join('\n');
+  }
+
+  try {
+    var b = DriveApp.getFileById(id).getBlob();
+    var bytes = b.getBytes().length;
+    var uri = Math.ceil(bytes * 4 / 3) + 40;
+    var trozos = Math.ceil(uri / TROZO_CACHE);
+    l.push('Logo: ' + DriveApp.getFileById(id).getName());
+    l.push('Tipo: ' + b.getContentType());
+    l.push('Pesa: ' + Math.round(bytes / 1024) + ' KB  (' +
+           Math.round(uri / 1024) + ' KB al mandarlo a la pantalla)');
+    l.push('Se guarda en ' + trozos + ' trozo(s) de memoria.');
+    l.push('');
+    if (trozos > MAX_TROZOS) {
+      l.push('DEMASIADO GRANDE. No cabe, asi que se lee de Drive CADA VEZ que');
+      l.push('alguien abre la aplicacion. Sube un PNG mas pequeno: para una');
+      l.push('franja de 26 px de alto bastan 20 o 30 KB.');
+    } else if (bytes > 120 * 1024) {
+      l.push('Cabe, pero son ' + Math.round(uri / 1024) + ' KB que viajan a la');
+      l.push('pantalla cada seis horas. Con 20 o 30 KB se ve igual de bien.');
+    } else {
+      l.push('Tamano correcto.');
+    }
+  } catch (e) {
+    l.push('No se pudo leer el logo (' + id + '): ' + e.message);
+  }
+
+  Logger.log(l.join('\n'));
+  return l.join('\n');
 }
 
 /*
@@ -2496,6 +2581,36 @@ function metricasDe(lista) {
 /**
  * El tablero. Los totales, el desglose por profesional y las ausencias.
  */
+/**
+ * El tablero, a partir de filas que ya estan en memoria.
+ *
+ * No lee ninguna hoja. Quien supervisa ya tiene las tres leidas y decoradas
+ * en listarMias(), y antes el tablero las volvia a leer y a decorar enteras
+ * para sacar las mismas cuentas: el doble de trabajo y, sobre todo, una
+ * segunda llamada al servidor con su espera completa.
+ */
+function tableroDesde(lista) {
+  var porPersona = profesionales().map(function (p) {
+    var suyas = lista.filter(function (o) { return o.hoja === p.hoja; });
+    return {
+      hoja: p.hoja,
+      correo: p.correo,
+      nombre: nombreDe(p.correo),
+      metricas: metricasDe(suyas)
+    };
+  });
+
+  return {
+    total: metricasDe(lista),
+    personas: porPersona,
+    ausencias: leerAusencias().filter(function (a) {
+      return a.estado === AUSENCIA.ABIERTA;
+    }),
+    modo: entorno(),
+    generado: fechaHoraTexto(new Date())
+  };
+}
+
 function apiTablero() {
   if (!puede('verTodo')) {
     throw new Error('El tablero es para quien supervisa.');

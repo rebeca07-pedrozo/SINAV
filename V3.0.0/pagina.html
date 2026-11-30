@@ -1,4 +1,4 @@
-<!-- SINAV-VERSION: pagina v3.2.0 · 2026-11-29 -->
+<!-- SINAV-VERSION: pagina v3.2.1 · 2026-11-30 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -629,7 +629,7 @@ const html = htm.bind(createElement);
  * comentarios son lo primero que desaparece si al archivo le pasa por encima
  * un limpiador, y entonces probarPagina() no la encuentra. Lee esta.
  */
-const VERSION = 'v3.2.0 · 2026-11-29';
+const VERSION = 'v3.2.1 · 2026-11-30';
 
 /** google.script.run, pero con promesas. */
 function llamar(fn, ...args) {
@@ -716,6 +716,19 @@ function App({ inicio }) {
      la lista entera, aunque la respuesta de la primera ya traia la fila al
      dia. Con cuarenta obligaciones que liquidar seguidas eran cuarenta
      lecturas completas de la hoja que no hacian falta. */
+  /* El logo se pide aparte, cuando la pantalla ya esta pintada. Iba dentro
+     de apiInicio, y leerlo de Drive y mandarlo en base64 retrasaba el
+     arranque entero por una imagen del lateral. Si tarda o falla, no pasa
+     nada: queda el nombre escrito. */
+  useEffect(() => {
+    if (datos.logo) return;
+    let vivo = true;
+    llamar('apiLogo')
+      .then((url) => { if (vivo && url) setDatos((v) => Object.assign({}, v, { logo: url })); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, []);
+
   const reemplazarFila = useCallback((fila) => {
     if (!fila || !fila.id) return;
     setDatos((v) => Object.assign({}, v, {
@@ -778,7 +791,7 @@ function App({ inicio }) {
       </div>` : null}
 
       ${vista === 'tablero'
-        ? html`<${Tablero} alIr=${setVista} />`
+        ? html`<${Tablero} alIr=${setVista} inicial=${datos.tablero} />`
         : vista === 'valores'
         ? html`<${Valores} alRecargar=${recargar} />`
         : vista === 'vacaciones'
@@ -1545,13 +1558,26 @@ function Resumen({ t, personas }) {
   return html`<p class="hallazgo">${p}</p>`;
 }
 
-function Tablero({ alIr }) {
-  const [d, setD] = useState(null);
+function Tablero({ alIr, inicial }) {
+  /* El tablero llega ya hecho dentro de apiInicio: quien supervisa abre aqui,
+     y antes esto pedia apiTablero aparte, que volvia a leer y a recorrer las
+     tres hojas para sacar las mismas cuentas. Eran dos esperas en fila donde
+     basta una. El boton de actualizar si vuelve a pedirlo. */
+  const [d, setD] = useState(inicial || null);
   const [fallo, setFallo] = useState('');
+  const [refrescando, setRefrescando] = useState(false);
+
+  const refrescar = useCallback(async () => {
+    setRefrescando(true);
+    setFallo('');
+    try { setD(await llamar('apiTablero')); }
+    catch (e) { setFallo(String(e.message || e)); }
+    finally { setRefrescando(false); }
+  }, []);
 
   useEffect(() => {
-    llamar('apiTablero').then(setD).catch((e) => setFallo(String(e.message || e)));
-  }, []);
+    if (!inicial) refrescar();
+  }, [inicial, refrescar]);
 
   if (fallo) return html`<div class="error">${fallo}</div>`;
   if (!d) return html`<p class="vacio">Cargando…</p>`;
@@ -1564,6 +1590,9 @@ function Tablero({ alIr }) {
       <h1>Tablero</h1>
       <span class="der">${abiertas} de ${t.total} obligaciones abiertas<br/>
         Actualizado ${d.generado}</span>
+      <button class="btn" disabled=${refrescando} onClick=${refrescar}
+        style=${{ marginLeft: '12px' }}>
+        ${refrescando ? 'Actualizando…' : 'Actualizar'}</button>
     </div>
 
     <${Resumen} t=${t} personas=${d.personas} />

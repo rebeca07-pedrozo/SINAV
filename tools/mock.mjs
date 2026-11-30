@@ -155,6 +155,8 @@ const DATOS = `
       filas, conteos,
       cuota: { usada: 86, tope: 1400 },
       logo: '',
+      // quien supervisa recibe el tablero ya hecho, sin segunda llamada
+      tablero: API.apiTablero(),
       generado: '2026-11-29 21:40'
     }),
     apiLista: () => ({ filas, conteos, cuota: { usada: 86, tope: 1400 },

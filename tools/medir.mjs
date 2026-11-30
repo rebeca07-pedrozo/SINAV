@@ -196,6 +196,11 @@ medir('escribirCampos(4 campos)', () => api.escribirCampos('YASNEIDY', 2,
 medir('registros(1 hoja)', () => api.registros('YASNEIDY'));
 
 console.log('');
+console.log('  Lo que pasa AL ABRIR la pantalla:');
+medir('  supervisor: inicio+tablero', () => { api.apiInicio(); api.apiTablero(); });
+medir('  profesional: solo inicio', () => { api.apiInicio(); });
+
+console.log('');
 console.log('  Lo que hace la pantalla al escribir UN valor:');
 medir('  guardar + recargar lista', () => {
   api.apiGuardarValor('05001|ICA|2026-11', '1234');
