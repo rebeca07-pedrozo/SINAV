@@ -1204,30 +1204,188 @@ function adjuntosDeSellado(mensaje) {
   var utiles = [];
   for (var i = 0; i < adj.length; i++) {
     var a = adj[i];
-    var nombre = String(a.getName() || '');
-    var tipo = String(a.getContentType() || '').toLowerCase();
     var peso = 0;
     try { peso = a.getSize(); } catch (e) { continue; }
-
-    if (NOMBRE_DECORACION.test(nombre)) continue;
-    if (EXTENSION_NO_SELLADO.test(nombre)) continue;
-
-    if (tipo.indexOf('image/') === 0) {
-      // Un GIF o un SVG en un correo es decoracion, nunca un documento.
-      if (tipo === 'image/gif' || tipo === 'image/svg+xml') continue;
-      if (peso < MINIMO_SELLADO_IMAGEN) continue;
-      utiles.push(a);
-      continue;
-    }
-
-    if (peso < MINIMO_SELLADO_DOC) continue;
-    utiles.push(a);
+    var v = veredictoAdjunto(String(a.getName() || ''),
+                             String(a.getContentType() || ''), peso);
+    if (v.ok) utiles.push(a);
   }
   return utiles;
 }
 
+/**
+ * Es esto un sellado, y por que.
+ *
+ * El criterio esta aqui y en ningun otro sitio, para que ensayarSellado()
+ * pueda ensenar lo que va a pasar usando la MISMA decision que se toma de
+ * verdad. Un ensayo con su propia copia del criterio no prueba nada.
+ */
+function veredictoAdjunto(nombre, contentType, peso) {
+  var nom = String(nombre || '');
+  var tipo = String(contentType || '').toLowerCase();
+  var kb = Math.round((peso || 0) / 1024);
+
+  if (NOMBRE_DECORACION.test(nom)) {
+    return { ok: false, motivo: 'el nombre es de una imagen del correo, no de un documento' };
+  }
+  if (EXTENSION_NO_SELLADO.test(nom)) {
+    return { ok: false, motivo: 'esa extension nunca es un sellado' };
+  }
+
+  if (tipo.indexOf('image/') === 0) {
+    if (tipo === 'image/gif' || tipo === 'image/svg+xml') {
+      return { ok: false, motivo: 'un ' + tipo + ' en un correo es decoracion' };
+    }
+    if (peso < MINIMO_SELLADO_IMAGEN) {
+      return { ok: false, motivo: 'imagen de ' + kb + ' KB, por debajo de los ' +
+               Math.round(MINIMO_SELLADO_IMAGEN / 1024) + ' KB que se piden a una ' +
+               'foto de un sellado. OJO: si esto era un sellado de verdad, hay ' +
+               'que bajar MINIMO_SELLADO_IMAGEN' };
+    }
+    return { ok: true, motivo: 'imagen de ' + kb + ' KB: puede ser la foto del sellado' };
+  }
+
+  if (peso < MINIMO_SELLADO_DOC) {
+    return { ok: false, motivo: 'solo ' + kb + ' KB, por debajo de los ' +
+             Math.round(MINIMO_SELLADO_DOC / 1024) + ' KB de un documento' };
+  }
+  return { ok: true, motivo: kb + ' KB, ' + (tipo || 'sin tipo') };
+}
+
 function tieneAdjuntoUtil(mensaje) {
   return adjuntosDeSellado(mensaje).length > 0;
+}
+
+/**
+ * ENSAYO EN SECO: que haria apiRevisarRespuestas con los correos que ya hay.
+ *
+ * No escribe nada: ni en las hojas, ni en Drive, ni en Gmail. Solo mira los
+ * hilos y cuenta, de cada adjunto, si lo tomaria como sellado y por que.
+ *
+ * Para que sirve: el filtro descarta imagenes pequenas porque supone que son
+ * logos. Si en tus correos hay un sellado de verdad por debajo de ese peso,
+ * aqui se ve ANTES de perderlo, y se baja MINIMO_SELLADO_IMAGEN.
+ *
+ * Correr asi:  ensayarSellado()      las primeras 25
+ *              ensayarSellado(200)   mas
+ */
+function ensayarSellado(cuantas) {
+  var tope = Number(cuantas) || 25;
+  var l = ['ENSAYO EN SECO. No se escribe nada.',
+           '',
+           'Se piden al menos ' + Math.round(MINIMO_SELLADO_DOC / 1024) +
+           ' KB a un documento y ' + Math.round(MINIMO_SELLADO_IMAGEN / 1024) +
+           ' KB a una imagen.', ''];
+  var vistos = 0, conHilo = 0, tomaria = 0, tiraria = 0, sinNada = 0;
+  var dudosos = [];
+
+  misHojas().forEach(function (nombre) {
+    var h = libro().getSheetByName(nombre);
+    if (!h || h.getLastRow() < 2) return;
+
+    registros(nombre).forEach(function (o) {
+      if (vistos >= tope) return;
+      if (!String(o.hilo_id || '').trim()) return;
+      conHilo++;
+      vistos++;
+
+      var hilo;
+      try { hilo = GmailApp.getThreadById(String(o.hilo_id).trim()); }
+      catch (e) {
+        l.push(o.municipio + ' ' + o.impuesto + ' ' + o.periodo +
+               ': el hilo no esta en tu bandeja');
+        return;
+      }
+      if (!hilo) return;
+
+      l.push(o.municipio + ' ' + o.impuesto + ' ' + o.periodo +
+             '   [' + o.estado + ']');
+
+      var mensajes = hilo.getMessages();
+      var algo = false;
+
+      for (var j = 0; j < mensajes.length; j++) {
+        var m = mensajes[j];
+        if (j === 0) continue;                       // el que mando SINAV
+
+        // TODOS los adjuntos, incluidas las imagenes del cuerpo, para poder
+        // ver tambien lo que se esta descartando.
+        var todos;
+        try {
+          todos = m.getAttachments({ includeInlineImages: true,
+                                     includeAttachments: true });
+        } catch (e) { continue; }
+
+        var deQuien = String(m.getFrom() || '').replace(/<.*/, '').trim();
+        for (var k = 0; k < todos.length; k++) {
+          var a = todos[k];
+          var peso = 0;
+          try { peso = a.getSize(); } catch (e) { continue; }
+          var nom = String(a.getName() || '(sin nombre)');
+          var tipo = String(a.getContentType() || '');
+
+          // En linea o adjunto de verdad? Lo segundo es lo que mira el filtro.
+          var enLinea = true;
+          try {
+            var soloReales = m.getAttachments({ includeInlineImages: false,
+                                                includeAttachments: true });
+            for (var r = 0; r < soloReales.length; r++) {
+              if (soloReales[r].getName() === nom &&
+                  soloReales[r].getSize() === peso) { enLinea = false; break; }
+            }
+          } catch (e) { enLinea = false; }
+
+          algo = true;
+          if (enLinea) {
+            tiraria++;
+            l.push('   FUERA  ' + nom + '  (' + Math.round(peso / 1024) +
+                   ' KB)  va incrustado en el cuerpo: es la firma, de ' + deQuien);
+            continue;
+          }
+
+          var v = veredictoAdjunto(nom, tipo, peso);
+          if (v.ok) {
+            tomaria++;
+            l.push('   TOMA   ' + nom + '  ' + v.motivo);
+          } else {
+            tiraria++;
+            l.push('   FUERA  ' + nom + '  ' + v.motivo);
+            if (v.motivo.indexOf('OJO') >= 0) {
+              dudosos.push(o.municipio + ' ' + o.impuesto + ': ' + nom +
+                           ' (' + Math.round(peso / 1024) + ' KB)');
+            }
+          }
+        }
+      }
+
+      if (!algo) {
+        sinNada++;
+        l.push('   (nadie adjunto nada en este hilo)');
+      }
+    });
+  });
+
+  l.push('');
+  l.push('Obligaciones con hilo revisadas: ' + conHilo);
+  l.push('Se tomarian como sellado: ' + tomaria);
+  l.push('Se descartarian:          ' + tiraria);
+  l.push('Hilos sin ningun adjunto: ' + sinNada);
+
+  if (dudosos.length) {
+    l.push('');
+    l.push('MIRA ESTOS A MANO. Son imagenes descartadas por pequenas, y si');
+    l.push('alguna era el sellado hay que bajar MINIMO_SELLADO_IMAGEN:');
+    dudosos.forEach(function (d) { l.push('   ' + d); });
+  }
+
+  if (!conHilo) {
+    l.push('');
+    l.push('No hay ninguna obligacion con hilo de correo todavia: manda una');
+    l.push('en PRUEBAS, respondete adjuntando un PDF, y vuelve a correr esto.');
+  }
+
+  Logger.log(l.join('\n'));
+  return l.join('\n');
 }
 
 /** Revisa los hilos y guarda lo que haya llegado. Por lotes. */
@@ -1362,18 +1520,15 @@ function limpiarSelladosFalsos() {
           buenos.push(fid);
           return;
         }
-        var nom = f.getName(), tipo = String(f.getMimeType() || '').toLowerCase();
-        var peso = f.getSize();
-        var esImagen = tipo.indexOf('image/') === 0;
-        var sobra = NOMBRE_DECORACION.test(nom) ||
-                    EXTENSION_NO_SELLADO.test(nom) ||
-                    tipo === 'image/gif' || tipo === 'image/svg+xml' ||
-                    (esImagen && peso < MINIMO_SELLADO_IMAGEN) ||
-                    (!esImagen && peso < MINIMO_SELLADO_DOC);
-        if (sobra) {
+        // El mismo veredicto que se aplica al recibir el correo. Tenia aqui
+        // una copia del criterio, y dos copias de una regla acaban siempre
+        // diciendo cosas distintas.
+        var nom = f.getName();
+        var v = veredictoAdjunto(nom, String(f.getMimeType() || ''), f.getSize());
+        if (!v.ok) {
           quitados++;
           l.push('  - ' + o.municipio + ' ' + o.impuesto + ' ' + o.periodo +
-                 ': fuera "' + nom + '" (' + Math.round(peso / 1024) + ' KB, ' + tipo + ')');
+                 ': fuera "' + nom + '" → ' + v.motivo);
         } else {
           buenos.push(fid);
         }
