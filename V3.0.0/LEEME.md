@@ -74,6 +74,7 @@ despliegue. Aquí queda el mapa del código.
 | `cargarHelen` | **helen.js** | Solo lo de ella |
 | `estadoCargaMensual` | **cargaMes.js** | ¿Quedó el activador? |
 | `limpiarMesesViejos` | **cargaMes.js** | Archiva lo cerrado de meses anteriores |
+| `completarAdhesivos` | **cargaMes.js** | Trae los stickers que faltan, cuando correspondencia entrega tarde. Dice cuáles siguen sin sticker y cuáles están mal escritos |
 | `limpiarSelladosFalsos` | **codigo.js** | Desengancha los sellados que en realidad eran logos de firmas. No borra nada de Drive |
 | `probarPagina` | **codigo.js** | De qué versión son los HTML pegados, y si les quitaron los comentarios |
 | `ensayarSellado` | **codigo.js** | Ensayo en seco: qué adjuntos tomaría y cuáles descartaría, y por qué. No escribe nada |

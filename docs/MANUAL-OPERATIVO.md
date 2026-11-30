@@ -136,6 +136,37 @@ cuando toca presentarla.
 No duplica nada: el identificador de cada obligación es
 `cod_dane|impuesto|periodo`, y lo que ya existe se salta.
 
+### Si los stickers llegan tarde
+
+**El sticker se copia una sola vez**, cuando `prepararElMes` crea la
+obligación. Si correspondencia entrega la hoja después, volver a correr
+`prepararElMes` **no sirve**: salta las obligaciones que ya existen, y existen
+todas. Quedarían bloqueadas, porque la pantalla no deja enviar sin sticker.
+
+Para eso está la segunda pasada:
+
+1. Pegar la hoja nueva en **ADHESIVOS**.
+2. Correr **`completarAdhesivos()`** (archivo `cargaMes`).
+
+Solo rellena lo que está vacío: nunca pisa un sticker ya puesto, ni toca lo
+cerrado. Al terminar dice tres cosas:
+
+| Lo que dice | Qué significa |
+|---|---|
+| **Puestos ahora** | Los que acaba de traer de la hoja |
+| **Sin sticker** | El municipio no aparece en ADHESIVOS. Hay que pedírselos a correspondencia |
+| **Ilegibles en la hoja** | El municipio **sí** está, pero el valor no se entiende |
+
+> **Un sticker son seis cifras o más.** Con menos, o con letras, el programa
+> lo descarta **sin avisar**: el municipio aparece en ADHESIVOS y la
+> obligación sigue bloqueada igual, que es el caso más difícil de adivinar.
+> `completarAdhesivos()` los lista aparte y muestra qué trae la hoja, para
+> poder corregirlo ahí y volver a correrlo.
+
+Si un sticker no llega a tiempo, se puede escribir a mano en la columna
+`adhesivo` de la hoja del profesional. Es la única columna de esa hoja, junto
+con `valor`, `consecutivo` y `correos`, que se puede tocar sin romper nada.
+
 ### Comprobaciones
 
 | Función | Archivo | Para qué |

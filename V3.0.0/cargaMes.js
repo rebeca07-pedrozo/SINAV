@@ -117,6 +117,121 @@ function adhesivosDelMes(anio, mes) {
   return mapa;
 }
 
+/**
+ * Trae a las obligaciones ya cargadas los stickers que les falten.
+ *
+ * El sticker se copia una sola vez, cuando prepararElMes crea la obligacion.
+ * Si la hoja de correspondencia llega despues, prepararElMes ya no sirve:
+ * salta las obligaciones que existen, y existen todas. Esta es la segunda
+ * pasada.
+ *
+ *   1. Pega en ADHESIVOS la hoja nueva de correspondencia.
+ *   2. Corre completarAdhesivos().
+ *
+ * Solo rellena lo que esta vacio: nunca pisa un sticker ya puesto, ni toca
+ * las obligaciones cerradas. Y al final dice cuales siguen sin sticker, con
+ * su municipio, para poder reclamarlos de una vez en vez de uno por uno.
+ *
+ * Con otro mes:  completarAdhesivos(2026, 11)
+ */
+function completarAdhesivos(anio, mes) {
+  var hoy = new Date();
+  var a = Number(anio) || hoy.getFullYear();
+  var m = Number(mes) || (hoy.getMonth() + 1);
+
+  _cacheAdhesivos = null;                 // la hoja acaba de cambiar
+
+  var l = ['Stickers de ' + NOMBRE_MES[m - 1] + ' de ' + a + '.', ''];
+  var puestos = 0, yaTenian = 0, sinSticker = [], ilegibles = [];
+
+  misHojas().forEach(function (nombre) {
+    var h = libro().getSheetByName(nombre);
+    if (!h || h.getLastRow() < 2) return;
+
+    registros(nombre).forEach(function (o) {
+      if (!String(o.id || '').trim()) return;
+      if (String(o.estado || '').toUpperCase() === ESTADO.APROBADA) return;
+
+      if (String(o.adhesivo || '').trim()) { yaTenian++; return; }
+
+      var adh = adhesivoDe(o.municipio, o.impuesto, a, m);
+      if (adh) {
+        escribirCampos(nombre, o._fila, { adhesivo: adh });
+        registrar(o.id, EVENTO.AVISO, 'sticker ' + adh + ' puesto a mano');
+        puestos++;
+        l.push('  + ' + o.municipio + ' ' + o.impuesto + ' ' + o.periodo +
+               '  ->  ' + adh);
+      } else {
+        // Distinguir "no esta en la hoja" de "esta pero no se entiende": un
+        // sticker de menos de seis cifras, o con letras, lo descarta
+        // normAdhesivo sin decir nada, y entonces el municipio aparece en
+        // ADHESIVOS y la obligacion sigue bloqueada igual.
+        var et = o.municipio + ' \u00b7 ' + o.impuesto + ' \u00b7 ' + o.periodo;
+        var crudo = adhesivoCrudo(o.municipio, m);
+        if (crudo) ilegibles.push(et + '  la hoja dice \u00ab' + crudo + '\u00bb');
+        else sinSticker.push(et + '  (' + nombre + ')');
+      }
+    });
+  });
+
+  if (!puestos) l.push('  (ninguno se pudo completar)');
+  l.push('');
+  l.push('Puestos ahora: ' + puestos + '. Ya lo tenian: ' + yaTenian +
+         '. Sin sticker: ' + sinSticker.length +
+         '. Ilegibles en la hoja: ' + ilegibles.length + '.');
+
+  if (ilegibles.length) {
+    l.push('');
+    l.push('ESTOS SI ESTAN EN ADHESIVOS, PERO NO SE ENTIENDEN. Un sticker son');
+    l.push('seis cifras o mas; con menos, o con letras, se descarta sin avisar.');
+    l.push('Corrige el valor en la hoja ADHESIVOS y vuelve a correr esto:');
+    ilegibles.forEach(function (x) { l.push('  ! ' + x); });
+  }
+
+  if (sinSticker.length) {
+    l.push('');
+    l.push('ESTOS NO ESTAN EN LA HOJA ADHESIVOS. Son los que hay que pedirle a');
+    l.push('correspondencia, o escribir a mano en la columna adhesivo:');
+    sinSticker.forEach(function (x) { l.push('  - ' + x); });
+  }
+
+  Logger.log(l.join('\n'));
+  return l.join('\n');
+}
+
+/**
+ * Lo que la hoja ADHESIVOS trae para ese municipio, SIN normalizar.
+ *
+ * Sirve para explicar por que un sticker que esta escrito no se usa: con
+ * menos de seis cifras, o con letras, normAdhesivo lo descarta y la
+ * obligacion se queda bloqueada sin que nada lo diga.
+ */
+function adhesivoCrudo(municipio, mes) {
+  var h = libro().getSheetByName(HOJA.ADHESIVOS);
+  if (!h || h.getLastRow() < 2) return '';
+  var todo = h.getRange(1, 1, h.getLastRow(), h.getLastColumn()).getValues();
+
+  var cMun = -1, cMes = -1;
+  todo[0].forEach(function (c, i) {
+    var k = limpiar(c);
+    if (cMun < 0 && k.indexOf('MUNICIPIO') >= 0) cMun = i;
+    if (cMes < 0) {
+      var p = mesDeColumna(c);
+      if (p && p.mes === mes) cMes = i;
+    }
+  });
+  if (cMun < 0 || cMes < 0) return '';
+
+  var busco = limpiar(municipio);
+  for (var f = 1; f < todo.length; f++) {
+    if (limpiar(todo[f][cMun]) !== busco) continue;
+    var v = todo[f][cMes];
+    v = String(v === null || v === undefined ? '' : v).trim();
+    if (v) return v;
+  }
+  return '';
+}
+
 function adhesivoDe(municipio, impuesto, anio, mes) {
   var mapa = adhesivosDelMes(anio, mes);
   var mun = limpiar(municipio);
