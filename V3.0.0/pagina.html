@@ -1,4 +1,4 @@
-<!-- SINAV-VERSION: pagina v3.0.2 · 2026-11-26 -->
+<!-- SINAV-VERSION: pagina v3.0.3 · 2026-11-29 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -12,10 +12,96 @@
   React desde CDN y htm para las plantillas: sin paso de compilacion, se pega
   tal cual en Apps Script. htm NO entiende <>...</> como fragmento; se escribe
   <${Fragment}> ... <//>, y si no, la pagina sale EN BLANCO sin decir nada.
+
+  EL ORDEN DE ESTE ARCHIVO, Y POR QUE ES ESE:
+
+  1. la red de seguridad   JS puro, sin dependencias. Va PRIMERO, para que ya
+                           exista cuando falle cualquier cosa de abajo,
+                           incluido el propio React.
+  2. React, ReactDOM, htm  con tres espejos. Si el primero no pasa el
+                           cortafuegos de la red, se prueba el siguiente.
+  3. los estilos
+  4. la aplicacion
 -->
-<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+
+<script>
+/* ---------------------------------------------------------------------------
+   LA RED DE SEGURIDAD. Va antes que todo lo demas, y no es por capricho.
+
+   Hasta la v3.0.2 esto estaba al final del archivo, y por eso la pantalla
+   salia EN BLANCO y muda: la aplicacion abre con `const {...} = React`, de
+   modo que si React no habia llegado, esa primerisima linea reventaba, el
+   bloque entero quedaba abortado, mostrarFallo no llegaba nunca a existir y
+   el aviso escrito para explicar ese caso exacto no podia ejecutarse.
+   Definida aqui arriba, ya esta puesta cuando eso pasa, y lo cuenta.
+
+   Dos detalles que importan:
+
+   - Pinta en su propio <div id="fallo">, no en #raiz. Si el fallo viene de
+     React, React vacia #raiz al desmontarse y se llevaria el mensaje.
+   - Solo pinta el PRIMER fallo. El primero es la causa; los que vienen
+     detras son consecuencia suya, y pisarian la unica pista util.
+   --------------------------------------------------------------------------- */
+var _yaHayFallo = false;
+
+function mostrarFallo(donde, e) {
+  if (_yaHayFallo) return;
+  _yaHayFallo = true;
+
+  var msg = e && e.message ? e.message : String(e);
+  var pila = e && e.stack ? String(e.stack).split('\n').slice(0, 4).join('\n') : '';
+  var cuerpo =
+    '<main><div class="error"><b>SINAV no pudo abrir.</b><br>' +
+    '<br><b>Dónde:</b> ' + donde +
+    '<br><b>Qué pasó:</b> ' + msg +
+    (pila ? '<br><br><pre style="white-space:pre-wrap;font-size:12px">' +
+            pila + '</pre>' : '') +
+    '<br><br>Si esto no se entiende, cópialo tal cual y mándalo.</div></main>';
+
+  function pintar() {
+    var raiz = document.getElementById('raiz');
+    if (raiz) raiz.innerHTML = '';
+    var c = document.getElementById('fallo');
+    if (!c) {
+      c = document.createElement('div');
+      c.id = 'fallo';
+      (document.body || document.documentElement).appendChild(c);
+    }
+    c.innerHTML = cuerpo;
+  }
+
+  if (document.body) pintar();
+  else document.addEventListener('DOMContentLoaded', pintar);
+}
+
+window.addEventListener('error', function (ev) {
+  mostrarFallo('al cargar la página', ev.error || ev.message);
+});
+window.addEventListener('unhandledrejection', function (ev) {
+  mostrarFallo('en una llamada al servidor', ev.reason);
+});
+</script>
+
+<!--
+  React, ReactDOM y htm, cada uno con tres espejos.
+
+  Un solo CDN es un punto unico de fallo: en la red de una oficina basta que
+  el cortafuegos no conozca unpkg.com para que la aplicacion no abra nunca.
+  El patron es el clasico: si el global no aparecio, se escribe la etiqueta
+  del espejo siguiente, que el navegador ejecuta en orden antes de continuar.
+  cdnjs.cloudflare.com va primero porque es el que suelen tener permitido.
+-->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script>window.React || document.write('<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"><\/script>');</script>
+<script>window.React || document.write('<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"><\/script>');</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>window.ReactDOM || document.write('<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"><\/script>');</script>
+<script>window.ReactDOM || document.write('<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"><\/script>');</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/htm/3.1.1/htm.umd.js"></script>
+<script>window.htm || document.write('<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"><\/script>');</script>
+<script>window.htm || document.write('<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"><\/script>');</script>
 
 <style>
 :root {
@@ -137,11 +223,27 @@ tr[data-elegida="si"] td { background:var(--realce); }
 <div id="raiz"></div>
 
 <script>
+/* Lo primero de todo: llegaron las librerias? La linea de abajo las usa, de
+   manera que preguntarlo mas abajo no sirve para nada. */
+(function () {
+  var faltan = [];
+  if (typeof React === 'undefined') faltan.push('React');
+  if (typeof ReactDOM === 'undefined') faltan.push('ReactDOM');
+  if (typeof htm === 'undefined') faltan.push('htm');
+  if (!faltan.length) return;
+  mostrarFallo('al cargar las librerías de la pantalla',
+    new Error('No se pudo descargar ' + faltan.join(', ') + '. Se intentó en ' +
+              'cdnjs.cloudflare.com, unpkg.com y cdn.jsdelivr.net, y ninguno ' +
+              'respondió. Lo más probable es que la red de la oficina los esté ' +
+              'bloqueando: pide que permitan esos tres dominios.'));
+  throw new Error('SINAV no arranca: falta ' + faltan.join(', '));
+})();
+
 const { createElement, useState, useEffect, useRef, useCallback, Fragment } = React;
 const html = htm.bind(createElement);
 
 /** La version de ESTE archivo. Se ve abajo a la izquierda y en probarPagina(). */
-const VERSION = 'v3.0.2 · 2026-11-26';
+const VERSION = 'v3.0.3 · 2026-11-29';
 
 /** google.script.run, pero con promesas. */
 function llamar(fn, ...args) {
@@ -852,49 +954,24 @@ function Alertas() {
 
 /* ---------- arranque ------------------------------------------------------ */
 
-/**
- * Pintar el error en la pagina, en vez de dejarla en blanco.
+/*
+ * mostrarFallo y los dos window.addEventListener ya estan definidos, en el
+ * primer <script> del <head>. Ahi tienen que estar, y no aqui: definidos en
+ * este bloque, un fallo de React lo aborta entero y no llegan a existir, que
+ * es precisamente lo que dejaba la pantalla en blanco y sin explicacion.
  *
- * Una pantalla en blanco no dice nada a nadie: el error queda en la consola
- * del navegador, donde no lo ve quien esta trabajando. Esto lo saca a la
- * vista, con lo que hay que mirar.
+ * Que las librerias hayan llegado tambien se comprobo ya, arriba del todo.
  */
-function mostrarFallo(donde, e) {
-  var msg = e && e.message ? e.message : String(e);
-  var pila = e && e.stack ? String(e.stack).split('\n').slice(0, 4).join('\n') : '';
-  document.getElementById('raiz').innerHTML =
-    '<main><div class="error"><b>SINAV no pudo abrir.</b><br>' +
-    '<br><b>Dónde:</b> ' + donde +
-    '<br><b>Qué pasó:</b> ' + msg +
-    (pila ? '<br><br><pre style="white-space:pre-wrap;font-size:12px">' +
-            pila + '</pre>' : '') +
-    '<br>Si esto no se entiende, cópialo tal cual y mándalo.</div></main>';
-}
-
-// cualquier error que se escape, de donde sea
-window.addEventListener('error', function (ev) {
-  mostrarFallo('al cargar la página', ev.error || ev.message);
+llamar('apiInicio').then(function (inicio) {
+  try {
+    ReactDOM.createRoot(document.getElementById('raiz'))
+      .render(html`<${App} inicio=${inicio} />`);
+  } catch (e) {
+    mostrarFallo('al pintar la pantalla', e);
+  }
+}).catch(function (e) {
+  mostrarFallo('en apiInicio, en el servidor', e);
 });
-window.addEventListener('unhandledrejection', function (ev) {
-  mostrarFallo('en una llamada al servidor', ev.reason);
-});
-
-if (typeof React === 'undefined' || typeof htm === 'undefined') {
-  mostrarFallo('al cargar React',
-    new Error('No se pudieron descargar React y htm desde unpkg.com. ' +
-              'Puede que la red del banco los esté bloqueando.'));
-} else {
-  llamar('apiInicio').then(function (inicio) {
-    try {
-      ReactDOM.createRoot(document.getElementById('raiz'))
-        .render(html`<${App} inicio=${inicio} />`);
-    } catch (e) {
-      mostrarFallo('al pintar la pantalla', e);
-    }
-  }).catch(function (e) {
-    mostrarFallo('en apiInicio, en el servidor', e);
-  });
-}
 </script>
 </body>
 </html>
