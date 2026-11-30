@@ -124,10 +124,12 @@ function escribirParametro(clave, valor) {
   for (var i = 0; i < datos.length; i++) {
     if (String(datos[i][0]).trim() === clave) {
       h.getRange(i + 2, 2).setValue(valor);
+      if (typeof olvidarHoja === 'function') olvidarHoja(HOJA_CONFIG);
       return valor;
     }
   }
   h.appendRow([clave, valor]);
+  if (typeof olvidarHoja === 'function') olvidarHoja(HOJA_CONFIG);
   return valor;
 }
 
@@ -168,6 +170,7 @@ function anotarCambio(antes, despues) {
     try { quien = Session.getActiveUser().getEmail(); } catch (e) { quien = 'desconocido'; }
     h.appendRow([new Date(), '', quien || 'desconocido', 'AVISO',
                  'modo ' + antes + ' -> ' + despues]);
+    if (typeof olvidarHoja === 'function') olvidarHoja('EVENTOS');
   } catch (e) {
     // que no se pueda anotar no puede impedir apagar el programa
   }

@@ -135,7 +135,27 @@ function hoja(nombre) {
 }
 
 /** Los encabezados de una hoja: nombre -> posicion. */
+/* Lo leido de cada hoja, mientras dure esta ejecucion.
+   Una llamada a la hoja cuesta lo mismo por una celda que por mil, asi que lo
+   caro es el numero de viajes. indices() se llama desde registros(), desde
+   escribirCampos() y desde buscarObligacion(): sin esto, una sola operacion
+   leia tres veces la misma fila de encabezados. */
+var _cacheIndices = {};
+var _cacheFilas = {};
+
+/** Olvidar lo leido de una hoja. Obligatorio despues de escribir en ella. */
+function olvidarHoja(nombre) {
+  if (nombre) {
+    delete _cacheIndices[nombre];
+    delete _cacheFilas[nombre];
+  } else {
+    _cacheIndices = {};
+    _cacheFilas = {};
+  }
+}
+
 function indices(nombre) {
+  if (_cacheIndices[nombre]) return _cacheIndices[nombre];
   var h = hoja(nombre);
   var cab = h.getRange(1, 1, 1, Math.max(h.getLastColumn(), 1)).getValues()[0];
   var ix = {};
@@ -143,6 +163,7 @@ function indices(nombre) {
     var k = String(c).trim();
     if (k && !(k in ix)) ix[k] = i;
   });
+  _cacheIndices[nombre] = ix;
   return ix;
 }
 
@@ -156,10 +177,12 @@ function exigeColumna(ix, nombre, enHoja) {
 
 /** Las filas de datos, sin el encabezado. Una sola lectura. */
 function filas(nombre) {
+  if (_cacheFilas[nombre]) return _cacheFilas[nombre];
   var h = hoja(nombre);
   var n = h.getLastRow() - 1;
   if (n < 1) return [];
-  return h.getRange(2, 1, n, Math.max(h.getLastColumn(), 1)).getValues();
+  _cacheFilas[nombre] = h.getRange(2, 1, n, Math.max(h.getLastColumn(), 1)).getValues();
+  return _cacheFilas[nombre];
 }
 
 /** Lo mismo, pero como objetos. Trae _fila para poder escribir despues. */
@@ -174,13 +197,51 @@ function registros(nombre) {
 }
 
 /** Escribe unos campos de una fila. Una llamada por campo, pocas filas. */
+/**
+ * Escribe unos campos de una fila, agrupando las columnas que van seguidas.
+ *
+ * Antes era una llamada por campo. Al cargar un soporte se escriben cuatro
+ * que ademas estan juntas en la hoja, y eran cuatro viajes donde basta uno.
+ * Lo que queda entre medias se reescribe con su propio valor, que no cambia
+ * nada, y por eso solo se agrupan huecos de una columna.
+ */
 function escribirCampos(nombre, fila, campos) {
   var ix = indices(nombre);
   var h = hoja(nombre);
-  Object.keys(campos).forEach(function (k) {
-    if (!(k in ix)) return;
-    h.getRange(fila, ix[k] + 1).setValue(campos[k]);
+
+  var cols = Object.keys(campos)
+    .filter(function (k) { return k in ix; })
+    .map(function (k) { return ix[k]; })
+    .sort(function (a, b) { return a - b; });
+  if (!cols.length) return;
+
+  var actual = null;
+  var tramos = [];
+  cols.forEach(function (c) {
+    if (actual && c - actual.fin <= 2) actual.fin = c;
+    else { actual = { ini: c, fin: c }; tramos.push(actual); }
   });
+
+  var porCol = {};
+  Object.keys(campos).forEach(function (k) {
+    if (k in ix) porCol[ix[k]] = campos[k];
+  });
+
+  var ancho = Math.max(h.getLastColumn(), 1);
+  tramos.forEach(function (t) {
+    var n = t.fin - t.ini + 1;
+    if (n === 1) {
+      h.getRange(fila, t.ini + 1).setValue(porCol[t.ini]);
+      return;
+    }
+    var previos = h.getRange(fila, t.ini + 1, 1, n).getValues()[0];
+    for (var i = 0; i < n; i++) {
+      if ((t.ini + i) in porCol) previos[i] = porCol[t.ini + i];
+    }
+    h.getRange(fila, t.ini + 1, 1, n).setValues([previos]);
+  });
+
+  olvidarHoja(nombre);
 }
 
 /** Agrega filas al final de una hoja, de un golpe. */
@@ -188,6 +249,7 @@ function agregarFilas(nombre, matriz) {
   if (!matriz.length) return;
   var h = hoja(nombre);
   h.getRange(h.getLastRow() + 1, 1, matriz.length, matriz[0].length).setValues(matriz);
+  olvidarHoja(nombre);
 }
 
 /**
@@ -628,6 +690,7 @@ function apiGuardarCorreo(id, correosEscritos) {
 
     if (fila) {
       h.getRange(fila, ix.correos + 1).setValue(correos);
+      olvidarHoja(HOJA.CODIGOS);
     } else {
       var nueva = [];
       for (var i = 0; i < Object.keys(ix).length; i++) nueva.push('');
@@ -1764,8 +1827,11 @@ function apiGuardarValor(id, valor) {
 
   var limpio = normValor(valor);
   escribirCampos(o._hoja, o._fila, { valor: limpio });
-  var fresca = buscarObligacion(id);
-  return { id: id, fila: decorar(fresca) };
+
+  // La fila ya se tenia: se actualiza en memoria en vez de volver a leer la
+  // hoja entera para recuperar el numero que acabamos de escribir.
+  o.valor = limpio;
+  return { id: id, fila: decorar(o) };
 }
 
 /** El logo de la aplicacion, como data URI. Se cachea seis horas. */
@@ -1867,7 +1933,10 @@ function ponerEncabezados(nombre, cols, colsTexto) {
              .slice(0, cols.length).map(function (v) { return String(v).trim(); });
 
   var cambio = cab.join('|') !== cols.join('|');
-  if (cambio) h.getRange(1, 1, 1, cols.length).setValues([cols]);
+  if (cambio) {
+    h.getRange(1, 1, 1, cols.length).setValues([cols]);
+    olvidarHoja(nombre);
+  }
 
   h.getRange(1, 1, 1, cols.length).setFontWeight('bold');
   if (h.getFrozenRows() < 1) h.setFrozenRows(1);
@@ -2145,15 +2214,29 @@ function diasHabiles(desde, hasta) {
   return n;
 }
 
+/* USUARIOS se lee una vez por ejecucion.
+   nombreDe() hacia dos viajes a la hoja en cada llamada, y se la llama desde
+   dentro de bucles de filas: con 120 obligaciones eran 240 lecturas solo
+   para resolver tres nombres. */
+var _nombres = null;
+
 /** El nombre de una persona, por su correo. El correo si no esta en USUARIOS. */
 function nombreDe(correo) {
   var c = String(correo || '').trim().toLowerCase();
   if (!c) return '';
-  var ix = indices(HOJA.USUARIOS);
-  var f = filas(HOJA.USUARIOS).filter(function (x) {
-    return String(x[ix.correo] || '').trim().toLowerCase() === c;
-  })[0];
-  return f && String(f[ix.nombre] || '').trim() ? String(f[ix.nombre]).trim() : c;
+
+  if (!_nombres) {
+    _nombres = {};
+    try {
+      var ix = indices(HOJA.USUARIOS);
+      filas(HOJA.USUARIOS).forEach(function (f) {
+        var k = String(f[ix.correo] || '').trim().toLowerCase();
+        var n = String(f[ix.nombre] || '').trim();
+        if (k && n) _nombres[k] = n;
+      });
+    } catch (e) { /* sin USUARIOS, se devuelve el correo */ }
+  }
+  return _nombres[c] || c;
 }
 
 /* Las ausencias se leen una vez por ejecucion.
@@ -2169,6 +2252,10 @@ function leerAusencias() {
 
   var crudas;
   try {
+    // getLastRow() es barato; registros() son dos viajes. Casi siempre la
+    // hoja esta vacia, y entonces no hay nada que traer.
+    var h = libro().getSheetByName(HOJA.AUSENCIAS);
+    if (!h || h.getLastRow() < 2) { _ausencias = []; return _ausencias; }
     crudas = registros(HOJA.AUSENCIAS);
   } catch (e) {
     // La hoja puede no existir todavia. Que falte no puede tumbar la
@@ -2465,13 +2552,15 @@ function apiValoresParaRevisar(filtro) {
   profesionales().forEach(function (p) {
     var h = libro().getSheetByName(p.hoja);
     if (!h || h.getLastRow() < 2) return;
+    // una vez por hoja, no una por fila: es el mismo nombre para todas
+    var de = nombreDe(p.correo);
     registros(p.hoja).forEach(function (o) {
       if (!String(o.id || '').trim()) return;
       var d = decorar(o);
       if (String(d.estado).toUpperCase() === ESTADO.APROBADA) return;
       if (cual === 'sin_valor' && d.valor !== null) return;
       if (cual === 'con_valor' && d.valor === null) return;
-      d.de = nombreDe(p.correo);
+      d.de = de;
       d.de_hoja = p.hoja;
       salida.push(d);
     });

@@ -247,6 +247,7 @@ function normalizarHojas() {
     }
 
     h.getRange(1, 1, filas, cols).setValues(datos);
+    if (typeof olvidarHoja === 'function') olvidarHoja(nombre);
 
     // las columnas de codigos, en formato texto para siempre
     Object.keys(deColumna).forEach(function (i) {

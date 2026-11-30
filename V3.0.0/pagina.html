@@ -711,6 +711,18 @@ function App({ inicio }) {
     setDatos((v) => Object.assign({}, v, d));
   }, []);
 
+  /* Reemplaza UNA fila por la que devuelve el servidor.
+     Guardar un valor costaba dos llamadas: la de guardar y otra para recargar
+     la lista entera, aunque la respuesta de la primera ya traia la fila al
+     dia. Con cuarenta obligaciones que liquidar seguidas eran cuarenta
+     lecturas completas de la hoja que no hacian falta. */
+  const reemplazarFila = useCallback((fila) => {
+    if (!fila || !fila.id) return;
+    setDatos((v) => Object.assign({}, v, {
+      filas: (v.filas || []).map((o) => (o.id === fila.id ? fila : o))
+    }));
+  }, []);
+
   if (datos.error) {
     return html`<main><div class="error">${datos.error}</div></main>`;
   }
@@ -772,7 +784,8 @@ function App({ inicio }) {
         : vista === 'vacaciones'
         ? html`<${Vacaciones} />`
         : vista === 'enviar'
-        ? html`<${Enviar} datos=${datos} filas=${porVista.enviar} alRecargar=${recargar} />`
+        ? html`<${Enviar} datos=${datos} filas=${porVista.enviar}
+            alRecargar=${recargar} alReemplazar=${reemplazarFila} />`
         : vista === 'carga'
         ? html`<${CargaMasiva} alRecargar=${recargar} />`
         : vista === 'alertas'
@@ -784,7 +797,7 @@ function App({ inicio }) {
 
 /* ENVIAR */
 
-function Enviar({ datos, filas, alRecargar }) {
+function Enviar({ datos, filas, alRecargar, alReemplazar }) {
   const [elegidas, setElegidas] = useState([]);
   const [revision, setRevision] = useState(null);
   const [trabajando, setTrabajando] = useState('');
@@ -804,8 +817,11 @@ function Enviar({ datos, filas, alRecargar }) {
   async function guardarValor(id, texto) {
     setFallo('');
     try {
-      await llamar('apiGuardarValor', id, texto);
-      await alRecargar();
+      // apiGuardarValor devuelve la fila ya actualizada: se usa esa en vez de
+      // volver a pedir la lista entera.
+      const r = await llamar('apiGuardarValor', id, texto);
+      if (r && r.fila) alReemplazar(r.fila);
+      else await alRecargar();
       return true;
     } catch (e) { setFallo(String(e.message || e)); return false; }
   }

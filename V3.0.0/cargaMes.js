@@ -339,9 +339,11 @@ function limpiarMesesViejos() {
     conCerrojo(function () {
       if (h.getLastRow() > 1) {
         h.getRange(2, 1, h.getLastRow() - 1, h.getLastColumn()).clearContent();
+        olvidarHoja(nombre);
       }
       if (quedan.length) {
         h.getRange(2, 1, quedan.length, quedan[0].length).setValues(quedan);
+        olvidarHoja(nombre);
       }
       registrarVarios(fuera.map(function (id) {
         return { id: id, quePaso: EVENTO.AVISO, detalle: 'archivada de ' + p.hoja };

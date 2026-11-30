@@ -184,6 +184,72 @@ for (const nombre of ['MINIMO_SELLADO_DOC', 'MINIMO_SELLADO_IMAGEN']) {
     : mal('las dos marcas de version de pagina.html no coinciden');
 }
 
+/* ---- 6. toda escritura olvida lo que tenia leido ---------------------- */
+console.log('\nEl cache de hojas');
+{
+  // indices() y filas() guardan lo leido mientras dura la ejecucion. Si algo
+  // escribe y no lo olvida, la siguiente lectura devuelve lo de antes: el
+  // dato queda guardado pero la pantalla sigue mostrando el viejo, que es
+  // peor fallo que la lentitud que el cache venia a quitar.
+  let sinInvalidar = 0;
+  for (const f of ARCHIVOS_JS) {
+    const lineas = leer(f).split('\n');
+    lineas.forEach((l, i) => {
+      if (!/\.(setValue|setValues|clearContent|appendRow)\(/.test(l)) return;
+      if (/getRange\(1, 1, 1, cols/.test(l)) return;        // los encabezados
+      // la ventana llega hasta el final de la funcion, porque escribirCampos
+      // invalida ahi y no junto a cada setValue
+      const ventana = lineas.slice(i, i + 24).join('\n');
+      const corte = ventana.indexOf('\n}');
+      const hasta = corte >= 0 ? ventana.slice(0, corte) : ventana;
+      if (!hasta.includes('olvidarHoja')) {
+        mal(f + ':' + (i + 1) + ' escribe en una hoja y no llama olvidarHoja()');
+        sinInvalidar++;
+      }
+    });
+  }
+  if (!sinInvalidar) bien('cada escritura olvida lo leido de su hoja');
+}
+
+/* ---- 7. lo que usan las plantillas existe ----------------------------- */
+console.log('\nLo que usan las plantillas');
+{
+  // Un nombre que la plantilla usa y nadie declaro no es un error de
+  // sintaxis: el archivo compila, y la pantalla revienta al pintarse. Paso
+  // con reemplazarFila, que se uso en tres sitios sin haberse definido.
+  const app = bloques[bloques.length - 1] || '';
+  const limpio = app.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  const declarados = new Set();
+  const anadir = (n) => { if (/^[A-Za-z_$][\w$]*$/.test(n)) declarados.add(n); };
+  for (const m of limpio.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) anadir(m[1]);
+  for (const m of limpio.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)/g)) anadir(m[1]);
+  for (const m of limpio.matchAll(/\b(?:const|let|var)\s*\[([^\]]*)\]/g))
+    m[1].split(',').forEach((p) => anadir(p.trim()));
+  for (const m of limpio.matchAll(/\{([^{}]*)\}\s*=|function\s*\w*\s*\(\s*\{([^{}]*)\}/g))
+    (m[1] || m[2] || '').split(',').forEach((p) => anadir(p.split(':').pop().trim()));
+  for (const m of limpio.matchAll(/\(([^()]*)\)\s*=>/g))
+    m[1].split(',').forEach((p) => anadir(p.trim().split(/[\s=]/)[0]));
+  for (const m of limpio.matchAll(/function\s*\w*\s*\(([^()]*)\)/g))
+    m[1].split(',').forEach((p) => anadir(p.trim().split(/[\s=]/)[0]));
+  for (const m of limpio.matchAll(/catch\s*\(\s*(\w+)/g)) anadir(m[1]);
+  for (const m of limpio.matchAll(/(?:for|if)\s*\(\s*(?:const|let|var)\s+(\w+)/g)) anadir(m[1]);
+  for (const m of limpio.matchAll(/([A-Za-z_$][\w$]*)\s*=>/g)) anadir(m[1]);
+
+  const GLOBALES = new Set(['React', 'ReactDOM', 'htm', 'window', 'document', 'console',
+    'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date', 'Promise',
+    'Error', 'Set', 'Map', 'isNaN', 'parseInt', 'parseFloat', 'FileReader', 'google',
+    'setTimeout', 'mostrarFallo', 'Fragment', 'undefined', 'null', 'true', 'false']);
+
+  const usados = new Set();
+  for (const m of limpio.matchAll(/[=<]\$\{([A-Za-z_$][\w$]*)[})\.(]/g)) usados.add(m[1]);
+  const faltan = [...usados].filter((n) => !declarados.has(n) && !GLOBALES.has(n));
+
+  faltan.length
+    ? faltan.forEach((n) => mal(`las plantillas usan ${n} y no esta declarado`))
+    : bien(`${usados.size} nombres usados en plantillas, todos declarados`);
+}
+
 /* ---- el veredicto ----------------------------------------------------- */
 console.log('');
 if (fallos) {
