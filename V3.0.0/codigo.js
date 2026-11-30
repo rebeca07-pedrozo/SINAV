@@ -19,9 +19,7 @@
  *    tarda lo mismo que una con una sola.
  */
 
-/* ===========================================================================
-   1. LAS HOJAS Y SUS COLUMNAS
-   =========================================================================== */
+/* LAS HOJAS Y SUS COLUMNAS */
 
 var HOJA = {
   CALENDARIO: 'CALENDARIO',
@@ -59,9 +57,7 @@ var COLS_AUSENCIAS = ['id', 'correo_ausente', 'desde', 'hasta', 'correo_backup',
                       'estado', 'movidas', 'registrada_por', 'registrada_el',
                       'cerrada_el', 'nota'];
 
-/* ===========================================================================
-   2. LOS ESTADOS
-   =========================================================================== */
+/* LOS ESTADOS */
 
 var ESTADO = {
   PENDIENTE: 'PENDIENTE',     // existe, falta el soporte
@@ -97,9 +93,7 @@ var EVENTO = {
   ALTA_AUTOMATICA: 'ALTA_AUTOMATICA', ERROR: 'ERROR', AVISO: 'AVISO'
 };
 
-/* ===========================================================================
-   3. LOS PERFILES
-   =========================================================================== */
+/* LOS PERFILES */
 
 var PERFIL = {
   ADMIN: 'ADMIN',
@@ -119,12 +113,12 @@ var PERMISO = {
   configurar: [PERFIL.ADMIN]
 };
 
-/* ===========================================================================
-   4. ACCESO A LAS HOJAS
+/*
+   ACCESO A LAS HOJAS
 
    Todo pasa por aqui. Nadie llama a SpreadsheetApp directamente fuera de
    esta seccion: asi hay un solo sitio donde arreglar las cosas.
-   =========================================================================== */
+ */
 
 var _libro = null;
 var _cacheConfig = null;
@@ -285,12 +279,12 @@ function normValor(v) {
   return isNaN(n) ? '' : Math.round(n);
 }
 
-/* ===========================================================================
-   5. QUIEN SOY Y QUE PUEDO
+/*
+   QUIEN SOY Y QUE PUEDO
 
    El rol se resuelve aqui y solo aqui. Si algun dia hay que cambiar como se
    decide quien puede que, se cambia en un sitio.
-   =========================================================================== */
+ */
 
 var _yo = null;
 
@@ -422,12 +416,12 @@ function misHojas() {
   return q.hoja ? [q.hoja] : [];
 }
 
-/* ===========================================================================
-   6. EL REGISTRO
+/*
+   EL REGISTRO
 
    Append-only: nadie borra ni edita EVENTOS, solo agrega. Es lo que permite
    explicar meses despues por que una declaracion salio cuando salio.
-   =========================================================================== */
+ */
 
 function registrar(idObligacion, quePaso, detalle) {
   try {
@@ -449,12 +443,12 @@ function registrarVarios(lista) {
   } catch (e) { /* idem */ }
 }
 
-/* ===========================================================================
-   7. LAS REGLAS
+/*
+   LAS REGLAS
 
    Puras: reciben la fila y devuelven si se puede o no. Ni leen hojas ni
    escriben. Se pueden probar sin un libro delante.
-   =========================================================================== */
+ */
 
 function puedePasar(de, a) {
   var salidas = TRANSICIONES[String(de || '').trim().toUpperCase()];
@@ -543,14 +537,14 @@ function validarPaso(fila, a, perfil) {
   return { ok: true, motivo: '' };
 }
 
-/* ===========================================================================
-   8. A QUIEN LE LLEGA EL CORREO
+/*
+   A QUIEN LE LLEGA EL CORREO
 
    Dos caminos, en este orden:
      1. los correos escritos en CODIGOSYCORREOS para ese municipio
      2. si no hay, la dependencia: director<dep>@ y subdirector<dep>@
    Si no hay ninguno de los dos, la pantalla pide el correo y lo guarda.
-   =========================================================================== */
+ */
 
 /** El destino que se puede armar con la dependencia, o ''. */
 function destinoPorDependencia(fila) {
@@ -621,7 +615,6 @@ function apiGuardarCorreo(id, correosEscritos) {
   exigeMia(o);
 
   return conCerrojo(function () {
-    // 1. la memoria
     var h = libro().getSheetByName(HOJA.CODIGOS);
     var ix = indices(HOJA.CODIGOS);
     var dane = normCodigo(o.cod_dane, 5);
@@ -647,7 +640,6 @@ function apiGuardarCorreo(id, correosEscritos) {
     }
     _cacheCodigos = null;
 
-    // 2. la obligacion que se esta trabajando
     escribirCampos(o._hoja, o._fila, { correos: correos });
     registrar(id, EVENTO.CORREO_GUARDADO,
               o.municipio + ' ' + o.impuesto + ': ' + correos);
@@ -656,9 +648,7 @@ function apiGuardarCorreo(id, correosEscritos) {
   });
 }
 
-/* ===========================================================================
-   9. LAS OBLIGACIONES DEL MES
-   =========================================================================== */
+/* LAS OBLIGACIONES DEL MES */
 
 /** Busca una obligacion por id en las hojas que puedo ver. */
 function buscarObligacion(id) {
@@ -794,14 +784,14 @@ function listarMias() {
   return salida;
 }
 
-/* ===========================================================================
-   10. EL SOPORTE
+/*
+   EL SOPORTE
 
    Un PDF con el nombre correcto puede llevar dentro la declaracion de otro
    municipio. Eso no se descubre hasta que la oficina lo recibe, y para
    entonces ya se mando lo de un municipio a la alcaldia de otro. Por eso hay
    que VERLO antes de que salga el correo.
-   =========================================================================== */
+ */
 
 var MINIMO_ADJUNTO = 512;      // por debajo son firmas y logos, no documentos
 var MAX_SOPORTES = 10;
@@ -1018,8 +1008,8 @@ function pesos(v) {
   return '$' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-/* ===========================================================================
-   11. EL ENVIO
+/*
+   EL ENVIO
 
    El correo sale de la cuenta de QUIEN ENVIA, con su cuota y su bandeja. Por
    eso la aplicacion se despliega «ejecutando como el usuario que accede»: la
@@ -1027,7 +1017,7 @@ function pesos(v) {
 
    Lo mas importante de aqui: se guarda el hilo_id en el momento del envio.
    Sin eso, la respuesta no se puede asociar despues a nada.
-   =========================================================================== */
+ */
 
 var CUOTA_DIARIA = 1400;       // Workspace da 1.500; se deja margen
 var SEGUNDOS_MAX = 270;        // Apps Script corta a los 6 minutos
@@ -1161,14 +1151,14 @@ function hiloDelEnvio(id) {
   return '';
 }
 
-/* ===========================================================================
-   12. LAS RESPUESTAS
+/*
+   LAS RESPUESTAS
 
    Se lee EL HILO que mandamos, no la bandeja: el hilo ya dice a que
    obligacion pertenece la respuesta. Buscar por asunto o por remitente seria
    adivinar, y una declaracion sellada archivada en el municipio equivocado es
    un error que se descubre meses despues.
-   =========================================================================== */
+ */
 
 /**
  * Que cuenta como respuesta.
@@ -1547,13 +1537,13 @@ function limpiarSelladosFalsos() {
   return cab + '\n' + l.join('\n');
 }
 
-/* ===========================================================================
-   13. EL CORREO QUE RECIBE LA OFICINA
+/*
+   EL CORREO QUE RECIBE LA OFICINA
 
    El texto vive en correos.html. No es decoracion: es una instruccion de
    trabajo que dice que egreso elaborar, con que consecutivo girar y a donde
    devolver el sellado.
-   =========================================================================== */
+ */
 
 var IMPUESTO_LARGO = {
   ICA: 'Industria y Comercio',
@@ -1697,9 +1687,7 @@ function idDePropiedad(nombre) {
   return m ? m[1] : s;
 }
 
-/* ===========================================================================
-   14. LO QUE LLAMA LA PANTALLA
-   =========================================================================== */
+/* LO QUE LLAMA LA PANTALLA */
 
 function doGet() {
   return HtmlService.createTemplateFromFile('pagina')
@@ -1798,12 +1786,12 @@ function apiLogo() {
   }
 }
 
-/* ===========================================================================
-   15. INSTALAR
+/*
+   INSTALAR
 
    Crea lo que falte y no toca lo que ya este. Se puede correr las veces que
    haga falta.
-   =========================================================================== */
+ */
 
 /** Los parametros base. Los que ya existan no se pisan. */
 var CONFIG_BASE = [
@@ -1943,14 +1931,14 @@ function aviso(titulo, texto) {
     SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
-/* ===========================================================================
-   16. CARGA MASIVA
+/*
+   CARGA MASIVA
 
    Veinte PDF de golpe en vez de uno por uno. El emparejamiento se hace por lo
    que dice el NOMBRE del archivo, y la regla de oro es: cuando duda, NO
    elige. Un soporte en la obligacion equivocada se descubre cuando la
    alcaldia recibe la declaracion de otro municipio, meses despues.
-   =========================================================================== */
+ */
 
 /** Lo que se puede leer del nombre de un archivo. */
 function leerNombre(nombre) {
@@ -1961,7 +1949,6 @@ function leerNombre(nombre) {
   var m = s.match(/(?:^|[^\d])(\d{5})(?:[^\d]|$)/);
   if (m) dane = m[1];
 
-  // el impuesto, por como lo escriban
   var impuesto = '';
   if (/AUTORRET/.test(s)) impuesto = 'AUTORRETEICA';
   else if (/RETE?ICA|RETENCION/.test(s)) impuesto = 'RETEICA';
@@ -2037,13 +2024,13 @@ function apiPlanCarga(nombres) {
   return { plan: plan, candidatas: candidatas.length };
 }
 
-/* ===========================================================================
-   17. ALERTAS
+/*
+   ALERTAS
 
    La pregunta de esta pantalla es «qué se me vence y cuándo». Los cortes
    salen de CONFIG.dias_aviso. Una vencida alerta siempre, este donde este:
    el vencimiento no se reinicia nunca.
-   =========================================================================== */
+ */
 
 function diasDeAviso() {
   var crudo = String(config('dias_aviso') || '7,4,2,0');
@@ -2094,8 +2081,8 @@ function apiAlertas() {
   };
 }
 
-/* ===========================================================================
-   15. LAS AUSENCIAS, Y QUIEN CUBRE
+/*
+   LAS AUSENCIAS, Y QUIEN CUBRE
 
    Quien se va, desde cuando, hasta cuando y quien lo cubre.
 
@@ -2110,7 +2097,7 @@ function apiAlertas() {
 
    Por eso la columna `movidas` de la hoja AUSENCIAS se queda vacia: estaba
    pensada para el otro diseno, y se conserva para no desalinear la hoja.
-   =========================================================================== */
+ */
 
 var AUSENCIA = { ABIERTA: 'ABIERTA', CERRADA: 'CERRADA' };
 
@@ -2375,14 +2362,14 @@ function apiCerrarAusencia(id) {
   return { id: a.id };
 }
 
-/* ===========================================================================
-   16. EL TABLERO DE QUIEN SUPERVISA
+/*
+   EL TABLERO DE QUIEN SUPERVISA
 
    El Profesional III no trabaja obligaciones: mira como van las de los tres.
    Lo que necesita es distinto de una lista, y por eso es otra pantalla: en
    que estado esta cada cosa, que se vencio, que valores se liquidaron y cual
    falta, y quien respondio sin mandar el sellado.
-   =========================================================================== */
+ */
 
 function metricasDe(lista) {
   var m = {

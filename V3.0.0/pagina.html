@@ -1,4 +1,4 @@
-<!-- SINAV-VERSION: pagina v3.1.0 · 2026-11-29 -->
+<!-- SINAV-VERSION: pagina v3.2.0 · 2026-11-29 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -33,23 +33,18 @@
 -->
 
 <script>
-/* ---------------------------------------------------------------------------
-   LA RED DE SEGURIDAD. Va antes que todo lo demas, y no es por capricho.
-
-   Hasta la v3.0.2 esto estaba al final del archivo, y por eso la pantalla
-   salia EN BLANCO y muda: la aplicacion abre con `const {...} = React`, de
-   modo que si React no habia llegado, esa primerisima linea reventaba, el
-   bloque entero quedaba abortado, mostrarFallo no llegaba nunca a existir y
-   el aviso escrito para explicar ese caso exacto no podia ejecutarse.
-   Definida aqui arriba, ya esta puesta cuando eso pasa, y lo cuenta.
-
-   Dos detalles que importan:
-
-   - Pinta en su propio <div id="fallo">, no en #raiz. Si el fallo viene de
-     React, React vacia #raiz al desmontarse y se llevaria el mensaje.
-   - Solo pinta el PRIMER fallo. El primero es la causa; los que vienen
-     detras son consecuencia suya, y pisarian la unica pista util.
-   --------------------------------------------------------------------------- */
+/*
+ * LA RED DE SEGURIDAD. Tiene que ir antes que todo lo demas.
+ *
+ * La aplicacion abre con `const {...} = React`. Si React no llego, esa
+ * primera linea revienta y aborta el bloque entero, asi que todo lo que se
+ * defina ahi dentro no llega a existir: definida aqui, ya esta puesta cuando
+ * eso pasa y puede contarlo.
+ *
+ * Pinta en su propio <div id="fallo">, no en #raiz, porque React vacia #raiz
+ * al desmontarse y se llevaria el mensaje. Y solo pinta el PRIMER fallo: los
+ * siguientes son consecuencia suya y pisarian la unica pista util.
+ */
 var _yaHayFallo = false;
 
 /**
@@ -114,12 +109,13 @@ function mostrarFallo(donde, e) {
   var pila = e && e.stack ? String(e.stack).split('\n').slice(0, 4).join('\n') : '';
   var cuerpo =
     '<main><div class="error"><b>SINAV no pudo abrir.</b><br>' +
-    '<br><b>Dónde:</b> ' + donde +
-    '<br><b>Qué pasó:</b> ' + msg +
+    '<br><b>Origen:</b> ' + donde +
+    '<br><b>Detalle:</b> ' + msg +
     (pila ? '<br><br><pre style="white-space:pre-wrap;font-size:12px">' +
             pila + '</pre>' : '') +
     '<br><br><b>El navegador:</b><br>' + _informeNavegador() +
-    '<br><br>Si esto no se entiende, cópialo tal cual y mándalo.</div></main>';
+    '<br><br>Si el mensaje no resulta claro, cópielo íntegro y remítalo al '
+    + 'administrador.</div></main>';
 
   function pintar() {
     var raiz = document.getElementById('raiz');
@@ -144,7 +140,7 @@ function mostrarFallo(donde, e) {
  * donde mirar.
  */
 window.addEventListener('error', function (ev) {
-  var donde = 'al cargar la página';
+  var donde = 'carga de la página';
   if (ev.filename) {
     donde += '<br><b>Archivo:</b> ' + ev.filename +
              '<br><b>Línea:</b> ' + ev.lineno + ', columna ' + ev.colno;
@@ -152,7 +148,7 @@ window.addEventListener('error', function (ev) {
   mostrarFallo(donde, ev.error || ev.message);
 });
 window.addEventListener('unhandledrejection', function (ev) {
-  mostrarFallo('en una llamada al servidor', ev.reason);
+  mostrarFallo('llamada al servidor', ev.reason);
 });
 </script>
 
@@ -165,6 +161,11 @@ window.addEventListener('unhandledrejection', function (ev) {
   del espejo siguiente, que el navegador ejecuta en orden antes de continuar.
   cdnjs.cloudflare.com va primero porque es el que suelen tener permitido.
 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&display=swap">
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script>window.React || document.write('<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"><\/script>');</script>
 <script>window.React || document.write('<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"><\/script>');</script>
@@ -178,145 +179,424 @@ window.addEventListener('unhandledrejection', function (ev) {
 <script>window.htm || document.write('<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"><\/script>');</script>
 
 <style>
+/*
+   SINAV · estilos. Direccion achromatic-ledger (semilla 162057062).
+
+   LA REGLA DE LA QUE SALE TODO LO DEMAS: el cromo no lleva color. El menu, los
+   paneles, las tablas y los botones secundarios son grises. El color aparece
+   en los datos (lo vencido, lo que esta al dia) y en una sola accion por
+   pantalla. Un tablero donde todo tiene color no dice nada, porque lo urgente
+   deja de distinguirse de lo demas.
+
+   El rojo es el corporativo del banco. Se reserva para la accion principal y
+   para el foco; lo vencido usa un rojo mas oscuro, porque el corporativo sobre
+   blanco no llega al contraste que necesita una palabra.
+ */
+
 :root {
-  --fondo:#f7f5f5; --superficie:#fff; --realce:#f9f9f9; --borde:#e8e8e8;
-  --regla:#f2f2f2; --control:#d1d5db; --tinta:#111; --apagado:#5f6368;
-  --marca:#e30518; --vencido:#b00510; --porvencer:#8a5500; --aldia:#1f7a4d;
-  --vencido-fondo:#fce9e9; --porvencer-fondo:#fff6e0; --aldia-fondo:#e6f2eb;
-  --r:6px; --gap:16px; --pad:20px;
-  --fuente:'Archivo',-apple-system,'Segoe UI',Arial,sans-serif;
-  --fs:14px; --fs-chico:13px; --fs-meta:12px;
+  /* el cromo, sin color */
+  --fondo:      #f7f5f5;
+  --superficie: #ffffff;
+  --realce:     #f9f9f9;
+  --activo:     #ededed;
+  --borde:      #e8e8e8;
+  --regla:      #f2f2f2;
+  --control:    #d1d5db;
+  --tinta:      #111111;
+  --apagado:    #5f6368;
+
+  /* la marca: la accion principal y el foco, nada mas */
+  --marca:        #e30518;
+  --marca-oscura: #b00510;
+
+  /* los estados, en tonos que si aguantan como palabra sobre blanco */
+  --vencido:   #b00510;
+  --porvencer: #8a5500;
+  --aldia:     #1f7a4d;
+
+  /* los tintes palidos de las pildoras, con su tinta del mismo tono */
+  --vencido-fondo:   #fce9e9;
+  --porvencer-fondo: #fff6e0;
+  --aldia-fondo:     #e6f2eb;
+  --curso-fondo:     #eceff4;
+  --curso-texto:     #28405e;
+
+  --r-tarjeta: 8px;
+  --r-control: 6px;
+  --r-chip:    4px;
+
+  --gap:       16px;
+  --pad:       20px;
+  --canaleta:  32px;
+  --lateral:   240px;
+  --fila:      48px;
+  --alto-ctrl: 32px;
+  --nav-fila:  34px;
+
+  --fuente: "Archivo", -apple-system, "Segoe UI", system-ui, Arial, sans-serif;
+  --fs-titulo:  24px;
+  --fs-seccion: 16px;
+  --fs-cifra:   24px;
+  --fs-cuerpo:  14px;
+  --fs-chico:   13px;
+  --fs-meta:    12px;
 }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--fondo); color:var(--tinta);
-       font:400 var(--fs)/1.45 var(--fuente); }
-h1,h2,h3 { margin:0; font-weight:700; }
-button { font:inherit; }
 
-.marco { display:grid; grid-template-columns:240px 1fr; min-height:100vh; }
-.lateral { background:var(--superficie); border-right:1px solid var(--borde);
-           padding:var(--pad); display:flex; flex-direction:column; gap:var(--gap); }
-.marca { display:flex; align-items:center; gap:10px; }
-.marca img { height:22px; }
-.marca b { font-size:15px; }
-.nav { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; }
-.nav button { width:100%; text-align:left; padding:8px 10px; border:0; border-radius:var(--r);
-              background:transparent; color:var(--tinta); cursor:pointer; }
-.nav button[aria-current="true"] { background:var(--realce); font-weight:700; }
-.nav .cuenta { float:right; color:var(--apagado); font-variant-numeric:tabular-nums; }
-.pie { margin-top:auto; font-size:var(--fs-meta); color:var(--apagado); }
+* { box-sizing: border-box; }
 
-main { padding:var(--pad) var(--pad) 60px; max-width:1400px; }
-.cab { display:flex; align-items:baseline; gap:12px; margin-bottom:var(--gap); }
-.cab h1 { font-size:22px; }
-.cab .der { margin-left:auto; color:var(--apagado); font-size:var(--fs-chico); }
+html, body {
+  margin: 0;
+  background: var(--fondo);
+  color: var(--tinta);
+  font: 400 var(--fs-cuerpo)/20px var(--fuente);
+  -webkit-font-smoothing: antialiased;
+}
 
-.aviso { background:var(--porvencer-fondo); border:1px solid #f0d9a0;
-         color:var(--porvencer); padding:10px 14px; border-radius:var(--r);
-         margin-bottom:var(--gap); font-size:var(--fs-chico); }
-.error { background:var(--vencido-fondo); border:1px solid #f1c6c6;
-         color:var(--vencido); padding:10px 14px; border-radius:var(--r);
-         margin-bottom:var(--gap); }
-.ok { background:var(--aldia-fondo); border:1px solid #bfe0cd; color:var(--aldia);
-      padding:10px 14px; border-radius:var(--r); margin-bottom:var(--gap); }
+h1, h2, h3 { margin: 0; font-weight: 600; }
+button, input, select { font: inherit; color: inherit; }
 
-.panel { background:var(--superficie); border:1px solid var(--borde);
-         border-radius:8px; overflow:hidden; }
-.panel-cab { display:flex; align-items:center; gap:10px; padding:12px var(--pad);
-             border-bottom:1px solid var(--borde); }
-.panel-cab h2 { font-size:15px; }
-.panel-cab .der { margin-left:auto; color:var(--apagado); font-size:var(--fs-chico); }
+/* Las superficies que no dibujamos tambien son parte del diseno: el cursor,
+   la seleccion, el anillo de foco y la barra de desplazamiento vienen con los
+   valores del navegador, que no pertenecen a ningun sistema. */
+::selection { background: #f7d7d9; color: var(--tinta); }
+::placeholder { color: var(--apagado); opacity: 1; }
+:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; border-radius: 3px; }
+html { caret-color: var(--marca-oscura); scrollbar-color: var(--control) transparent;
+       scrollbar-width: thin; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: var(--control); border-radius: 5px;
+  border: 3px solid var(--fondo); }
+*::-webkit-scrollbar-track { background: transparent; }
 
-table { width:100%; border-collapse:collapse; }
-th { text-align:left; font-size:var(--fs-meta); text-transform:uppercase;
-     letter-spacing:.04em; color:var(--apagado); font-weight:600;
-     padding:8px var(--pad); border-bottom:1px solid var(--borde); }
-td { padding:10px var(--pad); border-bottom:1px solid var(--regla);
-     vertical-align:top; }
-tr[data-elegida="si"] td { background:var(--realce); }
-.num { font-variant-numeric:tabular-nums; }
-.der { text-align:right; }
-.ident { font-weight:600; }
-.sub { display:block; margin-top:2px; font-size:var(--fs-meta); color:var(--apagado); }
-.sub.vencido { color:var(--vencido); }
-.sub.porvencer { color:var(--porvencer); }
-.sub.aldia { color:var(--aldia); }
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.der { text-align: right; }
 
-.btn { padding:6px 12px; border:1px solid var(--control); border-radius:var(--r);
-       background:var(--superficie); color:var(--tinta); cursor:pointer; }
-.btn:hover:not(:disabled) { background:var(--realce); }
-.btn:disabled { opacity:.45; cursor:not-allowed; }
-.btn-principal { background:var(--marca); border-color:var(--marca); color:#fff; }
-.btn-principal:hover:not(:disabled) { background:#c40414; }
-.btn-malo { color:var(--vencido); border-color:#e3b4b4; }
+/* el armazon */
 
-.pildora { display:inline-block; padding:2px 8px; border-radius:10px;
-           font-size:var(--fs-meta); font-weight:600; }
-.p-PENDIENTE { background:var(--realce); color:var(--apagado); }
-.p-LISTA { background:var(--aldia-fondo); color:var(--aldia); }
-.p-ENVIADA { background:#e8f0fe; color:#1a56c4; }
-.p-RESPONDIDA { background:#e8f0fe; color:#1a56c4; }
-.p-APROBADA { background:var(--aldia-fondo); color:var(--aldia); }
-.p-DEVUELTA { background:var(--vencido-fondo); color:var(--vencido); }
+.marco { display: grid; grid-template-columns: var(--lateral) 1fr; min-height: 100vh; }
 
-.entrada { width:120px; padding:5px 8px; border:1px solid var(--control);
-           border-radius:var(--r); font:inherit; text-align:right;
-           font-variant-numeric:tabular-nums; }
-.entrada:focus { outline:2px solid var(--marca); outline-offset:-1px; }
-.entrada.ancha { width:100%; text-align:left; }
+.lateral {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: var(--canaleta) 0 var(--gap);
+  border-right: 1px solid var(--borde);
+}
 
-/* Las cifras del tablero. Rejilla que se parte sola: en el portatil de la
-   oficina caben cuatro, en una pantalla grande ocho. */
-.cifras { display:grid; gap:var(--gap); margin-bottom:var(--gap);
-          grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); }
-.cifra { background:var(--superficie); border:1px solid var(--borde);
-         border-radius:8px; padding:14px var(--pad); display:flex;
-         flex-direction:column; gap:2px; text-align:left; }
-.cifra-btn { cursor:pointer; font:inherit; color:inherit; }
-.cifra-btn:hover { background:var(--realce); border-color:var(--control); }
-.cifra-num { font-size:26px; line-height:1.1; font-variant-numeric:tabular-nums; }
-.cifra-num.malo { color:var(--vencido); }
-.cifra-num.regular { color:var(--porvencer); }
-.cifra-num.bueno { color:var(--aldia); }
-.cifra-et { font-size:var(--fs-chico); color:var(--apagado); }
+/* Solo el logotipo. Al lado no va nada: el nombre repetido junto a la marca
+   hacia ruido, y el alcance debajo ya dice de que es esta herramienta. */
+.marca { padding: 0 var(--gap) 0 var(--canaleta); margin-bottom: 26px; }
+.marca img { display: block; height: 26px; width: auto; }
+.alcance { margin: 12px 0 0; padding: 0 var(--gap) 0 var(--canaleta);
+           font-size: var(--fs-meta); color: var(--apagado); }
+.marca .alcance { margin: 0; padding: 0; }
 
-/* El formulario de la ausencia. */
-.formulario { display:grid; gap:var(--gap); padding:var(--pad);
-              grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); }
-.formulario label { display:flex; flex-direction:column; gap:4px;
-                    font-size:var(--fs-chico); color:var(--apagado); }
-.formulario label.ancho { grid-column:1 / -1; }
-.formulario input, .formulario select { font:inherit; color:var(--tinta);
-         padding:6px 8px; border:1px solid var(--control); border-radius:var(--r);
-         background:var(--superficie); }
-.formulario input:focus, .formulario select:focus {
-         outline:2px solid var(--marca); outline-offset:-1px; }
+/* El entorno es una propiedad de la instalacion, no de la pantalla. Estaba
+   como franja amarilla sobre el titulo, que es el sitio de mas peso de la
+   pagina, para avisar de algo que en produccion no aparece nunca. */
+.entorno {
+  margin: 10px var(--gap) 0 var(--canaleta); padding: 5px 9px;
+  border: 1px solid #f0d9a0; border-radius: var(--r-chip);
+  background: var(--porvencer-fondo); color: var(--porvencer);
+  font-size: var(--fs-meta);
+}
+.entorno b { display: block; font-weight: 600; }
 
-.velo { position:fixed; inset:0; background:rgba(17,17,17,.45);
-        display:flex; align-items:center; justify-content:center; padding:20px;
-        z-index:10; }
-.modal { background:var(--superficie); border-radius:8px; padding:var(--pad);
-         max-width:1100px; width:94vw; max-height:92vh; overflow:auto; }
-.modal-cab { display:flex; align-items:flex-start; gap:12px; margin-bottom:14px; }
-.modal-cab h2 { font-size:17px; }
-.modal-cab .cuenta { margin-left:auto; color:var(--apagado); font-size:var(--fs-chico); }
-.modal-pie { display:flex; align-items:center; gap:10px; margin-top:16px;
-             flex-wrap:wrap; }
-.envio { display:grid; grid-template-columns:300px 1fr; gap:16px; }
-.fichas { display:flex; flex-direction:column; gap:10px; max-height:58vh; overflow:auto; }
-.ficha { border-left:2px solid var(--borde); padding:2px 0 2px 10px; }
-.ficha b { display:block; font-variant-numeric:tabular-nums; word-break:break-word; }
-.vista { width:100%; height:58vh; border:1px solid var(--borde); border-radius:var(--r); }
-.vacio { padding:40px; text-align:center; color:var(--apagado); }
+.nav { list-style: none; margin: 0; padding: 0 12px; }
+.nav li { margin: 0; }
+.nav button {
+  display: flex; align-items: center; width: 100%;
+  height: var(--nav-fila); padding: 0 10px;
+  border: 0; border-radius: var(--r-control);
+  background: none; text-align: left; cursor: pointer;
+}
+.nav button:hover { background: var(--realce); }
+.nav button[aria-current="true"] { background: var(--activo); font-weight: 600; }
+.nav .cuenta {
+  margin-left: auto; font-size: var(--fs-meta); color: var(--apagado);
+  font-variant-numeric: tabular-nums;
+}
+.grupo-nav {
+  margin: 22px 0 6px; padding: 0 var(--canaleta);
+  font-size: var(--fs-meta); color: var(--apagado);
+}
 
-@media (max-width:900px) {
-  .marco { grid-template-columns:1fr; }
-  .lateral { flex-direction:row; flex-wrap:wrap; align-items:center; }
-  .nav { flex-direction:row; flex-wrap:wrap; }
-  .pie { display:none; }
-  .envio { grid-template-columns:1fr; }
-  .vista { height:44vh; }
-  th:nth-child(4), td:nth-child(4), th:nth-child(7), td:nth-child(7) { display:none; }
+.pie {
+  margin-top: auto; padding: var(--gap) var(--canaleta) 0;
+  font-size: var(--fs-meta); color: var(--apagado); line-height: 17px;
+}
+.pie b { color: var(--tinta); font-weight: 600; }
+
+/* el lienzo */
+
+main { padding: var(--canaleta) var(--canaleta) 72px; max-width: 1400px; }
+
+.cab { display: flex; align-items: baseline; gap: var(--gap); margin-bottom: 10px; }
+.cab h1 { font-size: var(--fs-titulo); letter-spacing: -.01em; }
+.cab .der { margin-left: auto; font-size: var(--fs-chico); color: var(--apagado);
+            font-variant-numeric: tabular-nums; text-align: right; }
+
+/* La linea del titulo: una frase sobre los datos, no sobre la pantalla. */
+.hallazgo { margin: 0 0 var(--canaleta); max-width: 78ch;
+            font-size: var(--fs-chico); color: var(--apagado); }
+.hallazgo b { color: var(--tinta); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.aviso, .error, .ok {
+  padding: 11px 14px; margin-bottom: var(--gap);
+  border: 1px solid; border-radius: var(--r-control); font-size: var(--fs-chico);
+}
+.aviso { background: var(--porvencer-fondo); border-color: #f0d9a0; color: var(--porvencer); }
+.error { background: var(--vencido-fondo); border-color: #f1c6c6; color: var(--vencido); }
+.ok    { background: var(--aldia-fondo);   border-color: #bfe0cd; color: var(--aldia); }
+
+/* los paneles */
+
+.panel {
+  background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: var(--r-tarjeta);
+  overflow: hidden;
+}
+.panel + .panel { margin-top: var(--gap); }
+.panel-cab {
+  display: flex; align-items: center; gap: 10px;
+  padding: 13px var(--pad) 12px; border-bottom: 1px solid var(--borde);
+}
+.panel-cab h2 { font-size: var(--fs-seccion); }
+.panel-cab .der { margin-left: auto; font-size: var(--fs-meta); color: var(--apagado);
+                  font-variant-numeric: tabular-nums; }
+.panel-pie {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 13px var(--pad); border-top: 1px solid var(--borde);
+}
+.panel-pie .der { margin-left: auto; }
+
+/* las tablas: reglas y alineacion */
+
+table { width: 100%; border-collapse: collapse; }
+
+thead th {
+  padding: 0 10px 8px; text-align: left; vertical-align: bottom;
+  font-size: var(--fs-chico); font-weight: 400; color: var(--apagado);
+  border-bottom: 1px solid var(--borde); white-space: nowrap;
+}
+thead th:first-child { padding-left: var(--pad); }
+thead th:last-child  { padding-right: var(--pad); }
+th.der, td.der { text-align: right; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Una fecha partida en dos renglones ("2026-12-" / "15") deja de leerse como
+   fecha, y "hace 1 dia" cortado deja de leerse como nada. */
+td.num, td.num .sub { white-space: nowrap; }
+.col-fecha { width: 112px; }
+.col-periodo { width: 86px; }
+.col-valor { width: 136px; }
+.col-estado { width: 210px; }
+
+tbody td {
+  height: var(--fila); padding: 7px 10px; vertical-align: middle;
+  border-bottom: 1px solid var(--regla);
+}
+tbody td:first-child { padding-left: var(--pad); }
+tbody td:last-child  { padding-right: var(--pad); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--realce); }
+tbody tr[data-elegida="si"] td,
+tbody tr[data-elegida="si"]:hover { background: var(--activo); }
+
+/* Solo la identidad y la cifra llevan la tinta entera. Lo demas es gris. */
+.ident { font-weight: 500; }
+.sub {
+  display: block; margin-top: 2px;
+  font-size: var(--fs-chico); color: var(--apagado);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Un cero es un cero y se escribe; lo que no hay es una raya gris. */
+.raya { color: var(--apagado); }
+td.malo { color: var(--vencido); font-weight: 500; }
+.sub.vencido   { color: var(--vencido); }
+.sub.porvencer { color: var(--porvencer); }
+.sub.aldia     { color: var(--aldia); }
+
+input[type="checkbox"] {
+  width: 16px; height: 16px; margin: 0; accent-color: var(--tinta); cursor: pointer;
+}
+input[type="checkbox"]:disabled { cursor: not-allowed; opacity: .35; }
+
+/* la tira de cifras */
+
+/* Un solo recuadro partido por lineas de 1px, no una tarjeta por cifra: una
+   fila de tarjetas iguales con un numero grande dentro es el tablero que hace
+   cualquiera. La etiqueta va encima del valor, en gris. */
+.tira {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: var(--r-tarjeta);
+  margin-bottom: var(--gap); overflow: hidden;
+}
+.celda { padding: 15px var(--pad) 17px; text-align: left; border: 0;
+         border-left: 1px solid var(--borde); background: none; }
+.celda:first-child { border-left: 0; }
+.celda-btn { cursor: pointer; }
+.celda-btn:hover { background: var(--realce); }
+.celda .et { display: block; font-size: var(--fs-chico); color: var(--apagado); }
+.celda .valor {
+  display: block; margin-top: 5px;
+  font-size: var(--fs-cifra); font-weight: 400; line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.celda .valor.malo    { color: var(--vencido); font-weight: 600; }
+.celda .valor.atencion { color: var(--porvencer); }
+.celda .nota { display: block; margin-top: 4px; font-size: var(--fs-meta);
+               color: var(--apagado); }
+
+/* los controles */
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: var(--alto-ctrl); padding: 0 13px;
+  border: 1px solid var(--control); border-radius: var(--r-control);
+  background: var(--superficie); color: var(--tinta);
+  font-size: var(--fs-chico); cursor: pointer; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--realce); border-color: #b9bec6; }
+.btn:active:not(:disabled) { background: var(--activo); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Una sola por pantalla. */
+.btn-principal {
+  background: var(--marca); border-color: var(--marca); color: #fff; font-weight: 500;
+}
+.btn-principal:hover:not(:disabled) { background: var(--marca-oscura);
+                                      border-color: var(--marca-oscura); }
+/* Deshabilitado deja de ser rojo: un primario con opacidad da un rosa que
+   parece un boton estropeado, no uno que todavia no se puede pulsar. */
+.btn-principal:disabled { background: var(--superficie); border-color: var(--control);
+                          color: var(--apagado); opacity: 1; }
+.btn-malo { color: var(--vencido); border-color: #e3b4b4; }
+.btn-malo:hover:not(:disabled) { background: var(--vencido-fondo); }
+
+.entrada {
+  width: 120px; height: var(--alto-ctrl); padding: 0 9px;
+  border: 1px solid var(--control); border-radius: var(--r-control);
+  background: var(--superficie);
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+.entrada.ancha { width: 100%; text-align: left; }
+
+select {
+  height: var(--alto-ctrl); padding: 0 8px;
+  border: 1px solid var(--control); border-radius: var(--r-control);
+  background: var(--superficie); cursor: pointer;
+}
+
+/* las pildoras de estado */
+
+/* Tinte palido con la tinta del mismo tono. Un relleno saturado con letra
+   blanca en cada fila convierte la columna en una franja mas fuerte que los
+   datos. */
+.pildora {
+  display: inline-block; padding: 2px 8px; border-radius: var(--r-chip);
+  font-size: var(--fs-meta); font-weight: 500; white-space: nowrap;
+}
+.p-PENDIENTE  { background: var(--activo); color: #4a4a4a; }
+.p-LISTA      { background: var(--aldia-fondo); color: #04250e; }
+.p-ENVIADA    { background: var(--curso-fondo); color: var(--curso-texto); }
+.p-RESPONDIDA { background: var(--curso-fondo); color: var(--curso-texto); }
+.p-APROBADA   { background: var(--aldia-fondo); color: #04250e; }
+.p-DEVUELTA   { background: var(--vencido-fondo); color: #831c1e; }
+
+/* lo que flota: ahi si hay sombra */
+
+.velo {
+  position: fixed; inset: 0; z-index: 10;
+  background: rgba(17, 17, 17, .45);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.modal {
+  background: var(--superficie); border-radius: var(--r-tarjeta);
+  /* taste-skill-ignore: el modal flota de verdad, y lo que flota lleva sombra */
+  box-shadow: 0 12px 32px rgba(17, 17, 17, .18);
+  max-width: 1100px; width: 94vw; max-height: 92vh; overflow: auto;
+  padding: var(--pad);
+}
+.modal-cab { display: flex; align-items: flex-start; gap: var(--gap); margin-bottom: var(--gap); }
+.modal-cab h2 { font-size: var(--fs-seccion); }
+.modal-cab .cuenta { margin-left: auto; font-size: var(--fs-meta); color: var(--apagado);
+                     font-variant-numeric: tabular-nums; }
+.modal-pie {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: var(--gap); padding-top: var(--gap); border-top: 1px solid var(--borde);
+}
+
+.envio { display: grid; grid-template-columns: 300px 1fr; gap: var(--gap); }
+.fichas { display: flex; flex-direction: column; gap: 11px;
+          max-height: 58vh; overflow: auto; }
+.ficha { padding: 0 0 0 11px; border-left: 1px solid var(--borde); }
+.ficha .et { display: block; font-size: var(--fs-chico); color: var(--apagado); }
+.ficha b { display: block; margin-top: 1px; font-weight: 500;
+           font-variant-numeric: tabular-nums; }
+.vista { width: 100%; height: 58vh; border: 1px solid var(--borde);
+         border-radius: var(--r-control); background: var(--realce); }
+
+/* el formulario */
+
+.formulario {
+  display: grid; gap: var(--gap); padding: var(--pad);
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+.formulario label { display: flex; flex-direction: column; gap: 5px;
+                    font-size: var(--fs-chico); color: var(--apagado); }
+.formulario label.ancho { grid-column: 1 / -1; }
+.formulario input, .formulario select {
+  height: var(--alto-ctrl); padding: 0 9px;
+  border: 1px solid var(--control); border-radius: var(--r-control);
+  background: var(--superficie); color: var(--tinta); font-size: var(--fs-cuerpo);
+}
+
+/* La explicacion de como nombrar los archivos: es lo que hace falta saber
+   justo ahi, asi que ocupa el sitio en vez de un "no hay nada". */
+.instruccion { padding: var(--pad); max-width: 72ch; }
+.instruccion p { margin: 0 0 var(--gap); font-size: var(--fs-chico);
+                 color: var(--apagado); }
+.instruccion h3 { margin: 0 0 10px; font-size: var(--fs-chico); }
+.instruccion dl { margin: 0; display: grid; grid-template-columns: 200px 1fr;
+                  gap: 8px var(--gap); }
+.instruccion dt { font-size: var(--fs-chico); font-weight: 500; }
+.instruccion dd { margin: 0; font-size: var(--fs-chico); color: var(--apagado); }
+.instruccion .ejemplos { margin: var(--gap) 0 0; padding-top: var(--gap);
+                         border-top: 1px solid var(--regla); }
+.instruccion b { color: var(--tinta); font-weight: 500; }
+
+/* sin datos: el marco se queda */
+
+.vacio {
+  margin: 0; padding: 30px var(--pad); max-width: 62ch;
+  font-size: var(--fs-chico); color: var(--apagado);
+}
+.vacio b { display: block; margin-bottom: 3px; color: var(--tinta); font-weight: 600;
+           font-size: var(--fs-cuerpo); }
+
+/* el telefono y la tableta */
+
+@media (max-width: 900px) {
+  .marco { grid-template-columns: 1fr; }
+  .lateral {
+    flex-direction: row; align-items: center; flex-wrap: wrap; gap: 2px;
+    padding: 10px var(--gap);
+    border-right: 0; border-bottom: 1px solid var(--borde);
+    background: var(--superficie);
+  }
+  .marca { margin: 0 10px 0 0; padding: 0; }
+  .marca img { height: 22px; }
+  .alcance, .grupo-nav, .pie { display: none; }
+  .nav { display: flex; flex-wrap: wrap; padding: 0; }
+  .nav button { width: auto; height: 30px; white-space: nowrap; }
+  main { padding: var(--gap) 18px 56px; }
+  .tira { grid-auto-flow: row; grid-auto-columns: auto; }
+  .celda { border-left: 0; border-top: 1px solid var(--borde); }
+  .celda:first-child { border-top: 0; }
+  .envio { grid-template-columns: 1fr; }
+  .vista { height: 46vh; }
+  .modal { padding: var(--gap); width: 96vw; }
+  th:nth-child(4), td:nth-child(4), th:nth-child(7), td:nth-child(7) { display: none; }
 }
 </style>
 </head>
@@ -332,7 +612,7 @@ tr[data-elegida="si"] td { background:var(--realce); }
   if (typeof ReactDOM === 'undefined') faltan.push('ReactDOM');
   if (typeof htm === 'undefined') faltan.push('htm');
   if (!faltan.length) return;
-  mostrarFallo('al cargar las librerías de la pantalla',
+  mostrarFallo('carga de las librerías de la pantalla',
     new Error('No se pudo descargar ' + faltan.join(', ') + '. Se intentó en ' +
               'cdnjs.cloudflare.com, unpkg.com y cdn.jsdelivr.net, y ninguno ' +
               'respondió. Lo más probable es que la red de la oficina los esté ' +
@@ -345,15 +625,11 @@ const html = htm.bind(createElement);
 
 /** La version de ESTE archivo. Se ve abajo a la izquierda y en probarPagina(). */
 /*
- * La version, y por que esta aqui en vez de solo en el comentario de arriba.
- *
- * La marca de la primera linea es un comentario HTML, y los comentarios son
- * lo primero que desaparece si al archivo le pasa por encima un limpiador:
- * probarPagina() decia SIN MARCA DE VERSION aunque el archivo estuviera
- * pegado. Esta de aqui es codigo, y el codigo no se puede borrar sin que se
- * note. probarPagina() lee esta.
+ * La version va en CODIGO, no solo en el comentario de la primera linea: los
+ * comentarios son lo primero que desaparece si al archivo le pasa por encima
+ * un limpiador, y entonces probarPagina() no la encuentra. Lee esta.
  */
-const VERSION = 'v3.1.0 · 2026-11-29';
+const VERSION = 'v3.2.0 · 2026-11-29';
 
 /** google.script.run, pero con promesas. */
 function llamar(fn, ...args) {
@@ -365,11 +641,37 @@ function llamar(fn, ...args) {
 const pesos = (v) => v == null || v === ''
   ? '—' : '$' + String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
+/** Los puntos de miles, sin el signo: para lo que se escribe en la tabla. */
+const conMiles = (t) => {
+  const limpio = String(t == null ? '' : t).replace(/[^\d]/g, '');
+  return limpio ? limpio.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+};
+
+/** Para los motivos que llegan del servidor en minuscula. */
+const mayuscula = (t) => {
+  const s = String(t || '');
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+};
+
 const diasTexto = (d) => d === null ? ''
   : d < 0 ? 'hace ' + (-d) + (d === -1 ? ' día' : ' días')
   : d === 0 ? 'vence hoy' : 'en ' + d + (d === 1 ? ' día' : ' días');
 
-/* ---------- las pantallas ------------------------------------------------ */
+/* Los estados en los que el servidor todavia acepta un soporte. Si la
+   pantalla ofrece el boton fuera de ellos, se sube un archivo para que el
+   servidor lo rechace. */
+const ADMITEN_SOPORTE = ['PENDIENTE', 'LISTA', 'DEVUELTA'];
+const ADMITEN_DEVOLUCION = ['ENVIADA', 'RESPONDIDA'];
+const ADMITEN_APROBACION = ['RESPONDIDA'];
+
+/* Los nombres largos del servidor, acortados para la tabla: con ellos
+   enteros, la fila crecia a tres renglones y la lista dejaba de leerse. */
+const CORTO = {
+  'valor liquidado': 'valor',
+  'sticker de correspondencia': 'sticker'
+};
+
+/* las pantallas */
 
 /**
  * Las pestanas no son las mismas para todos.
@@ -429,9 +731,14 @@ function App({ inicio }) {
   return html`<div class="marco">
     <aside class="lateral">
       <div class="marca">
-        ${datos.logo ? html`<img src=${datos.logo} alt="" />` : null}
-        <b>SINAV</b>
+        ${datos.logo
+          ? html`<img src=${datos.logo} alt="Davivienda" />`
+          : html`<span class="alcance">Davivienda</span>`}
       </div>
+      <p class="alcance">Obligaciones tributarias territoriales</p>
+      ${datos.modo === 'PRUEBA' ? html`<p class="entorno">
+        <b>Ambiente de pruebas</b>Las comunicaciones se dirigen a su bandeja.
+      </p>` : null}
       <ul class="nav">
         ${vistasDe(datos).map((v) => html`<li key=${v.id}>
           <button aria-current=${vista === v.id ? 'true' : 'false'}
@@ -443,22 +750,19 @@ function App({ inicio }) {
       <div class="pie">
         <b>${datos.yo.nombre || datos.yo.correo}</b><br/>
         ${datos.yo.perfil}<br/>${datos.yo.correo}
-        <br/><br/>SINAV ${VERSION}
+        <br/><br/>Versión ${VERSION}
       </div>
     </aside>
 
     <main>
-      ${datos.modo === 'PRUEBA' ? html`<div class="aviso">
-        <b>Ambiente de pruebas.</b> Los correos llegan a tu bandeja, no a las
-        oficinas.</div>` : null}
-
       ${/* Sin esto, las obligaciones de otra persona aparecen en tu lista sin
             explicacion y parecen un error del programa. */
         (datos.cubriendo || []).length ? html`<div class="aviso">
-        <b>Estás cubriendo a ${datos.cubriendo.map((c) => c.de).join(', ')}.</b>
-        ${' '}En tu lista aparecen también las obligaciones suyas que vencen
-        mientras está fuera, marcadas con su nombre.
-        ${datos.cubriendo.map((c) => ' Vuelve el ' + c.hasta + '.').join('')}
+        <b>Cubrimiento temporal asignado.</b>
+        ${' '}Su lista incluye las obligaciones de
+        ${datos.cubriendo.map((c) => c.de).join(', ')} que vencen durante la
+        ausencia, identificadas con su nombre.
+        ${datos.cubriendo.map((c) => ' Reintegro el ' + c.hasta + '.').join('')}
       </div>` : null}
 
       ${vista === 'tablero'
@@ -478,7 +782,7 @@ function App({ inicio }) {
   </div>`;
 }
 
-/* ---------- ENVIAR -------------------------------------------------------- */
+/* ENVIAR */
 
 function Enviar({ datos, filas, alRecargar }) {
   const [elegidas, setElegidas] = useState([]);
@@ -561,9 +865,10 @@ function Enviar({ datos, filas, alRecargar }) {
       if (!correcto) {
         setElegidas((v) => v.filter((x) => x !== id));
         setRevision(null);
-        setResultado({ clase: 'error', titulo: 'Soporte marcado como no válido',
-          lineas: ['Se retiró ese archivo. ' +
-            (r.quedan ? 'Le quedan ' + r.quedan + ' adjuntos.' : 'Volvió a PENDIENTE.')] });
+        setResultado({ clase: 'error', titulo: 'Soporte descartado',
+          lineas: ['Se retiró el archivo. ' +
+            (r.quedan ? 'Quedan ' + r.quedan + ' adjuntos.'
+                      : 'La obligación regresó a estado PENDIENTE.')] });
         await alRecargar();
         return 'cerrado';
       }
@@ -587,7 +892,7 @@ function Enviar({ datos, filas, alRecargar }) {
       setResultado({
         clase: r.enviadas.length ? 'ok' : 'error',
         titulo: r.enviadas.length + ' comunicaciones enviadas' +
-                (r.modo === 'PRUEBA' ? ' a tu propia bandeja' : ''),
+                (r.modo === 'PRUEBA' ? ' a su propia bandeja' : ''),
         lineas: lineas
       });
       setElegidas([]);
@@ -599,8 +904,8 @@ function Enviar({ datos, filas, alRecargar }) {
   return html`<${Fragment}>
     <div class="cab">
       <h1>Obligaciones por enviar</h1>
-      <span class="der">${filas.length} en tu hoja ·
-        ${datos.cuota.usada} de ${datos.cuota.tope} destinatarios hoy</span>
+      <span class="der">${filas.length} obligaciones asignadas<br/>
+        ${datos.cuota.usada} de ${datos.cuota.tope} destinatarios utilizados hoy</span>
     </div>
 
     ${fallo ? html`<div class="error">${fallo}</div>` : null}
@@ -612,12 +917,13 @@ function Enviar({ datos, filas, alRecargar }) {
 
     <div class="panel">
       <div class="panel-cab">
-        <h2>${vivas.length} seleccionadas</h2>
+        <h2>${vivas.length} obligaciones seleccionadas</h2>
         <span class="der">
           <button class="btn btn-principal" disabled=${!vivas.length || !!trabajando}
             onClick=${abrirRevision}>
             ${trabajando === 'enviando' ? 'Enviando…'
-              : 'Enviar seleccionadas (' + vivas.length + ')'}
+              : 'Enviar ' + vivas.length + ' comunicaci' +
+                (vivas.length === 1 ? 'ón' : 'ones')}
           </button>
         </span>
       </div>
@@ -637,8 +943,8 @@ function Enviar({ datos, filas, alRecargar }) {
             subiendo=${trabajando === o.id} />`)}
         </tbody>
       </table>
-      ${!filas.length ? html`<p class="vacio">No hay obligaciones en tu hoja.
-        Pídele al administrador que prepare el mes.</p>` : null}
+      ${!filas.length ? html`<p class="vacio"><b>Sin obligaciones asignadas</b>Solicite al administrador
+        la carga del mes en curso.</p>` : null}
     </div>
 
     <input type="file" ref=${archivo} style=${{ display: 'none' }}
@@ -653,6 +959,9 @@ function Enviar({ datos, filas, alRecargar }) {
 function Fila({ o, elegida, alElegir, alSubir, alGuardarValor, alGuardarCorreo, subiendo }) {
   const puedo = o.enviable && !o.falta.length;
   const nivel = o.dias === null ? '' : (o.dias < 0 ? 'vencido' : (o.dias <= 4 ? 'porvencer' : ''));
+  const pendientes = (o.soportes ? [] : ['soporte'])
+    .concat(o.falta.map((f) => CORTO[f] || f));
+  const admiteSoporte = ADMITEN_SOPORTE.indexOf(o.estado) >= 0;
 
   return html`<tr data-elegida=${elegida ? 'si' : 'no'}>
     <td><input type="checkbox" checked=${elegida} disabled=${!puedo}
@@ -665,33 +974,41 @@ function Fila({ o, elegida, alElegir, alSubir, alGuardarValor, alGuardarCorreo, 
       ${/* Si es de otra persona y la estoy cubriendo, hay que decirlo en la
             fila: en la lista no se distingue de las mias, y se manda igual. */
         o.cubriendo ? html`<span class="sub porvencer">
-          cubriendo a ${o.cubriendo}${o.cubriendo_hasta
-            ? ' · hasta el ' + o.cubriendo_hasta : ''}</span>` : null}
+          Cubre a ${o.cubriendo}</span>` : null}
       ${o.pide_correo
         ? html`<${CampoCorreo} o=${o} alGuardar=${alGuardarCorreo} />`
         : null}
     </td>
 
     <td>${o.impuesto}<span class="sub">${o.periodicidad.toLowerCase()}</span></td>
-    <td class="num">${o.periodo}</td>
-    <td class="num der">${o.vencimiento}
+    <td class="num col-periodo">${o.periodo}</td>
+    <td class="num der col-fecha">${o.vencimiento}
       <span class=${'sub ' + nivel}>${diasTexto(o.dias)}</span></td>
 
-    <td class="num der"><${CampoValor} o=${o} alGuardar=${alGuardarValor} /></td>
+    <td class="num der col-valor">
+      <${CampoValor} o=${o} alGuardar=${alGuardarValor} /></td>
 
-    <td>
+    <td class="col-estado">
       <span class=${'pildora p-' + o.estado}>${o.estado}</span>
       ${o.soportes > 1 ? html`<span class="sub">${o.soportes} archivos</span>` : null}
-      ${!puedo && o.motivo ? html`<span class="sub vencido">${o.motivo}</span>` : null}
-      ${o.falta.length ? html`<span class="sub porvencer">
-        ${'falta: ' + o.falta.join(', ')}</span>` : null}
+      ${/* Un solo renglon con lo que falta. Antes salian dos, uno rojo y otro
+            ambar, que decian cosas que se solapaban. */
+        pendientes.length
+          ? html`<span class="sub porvencer">${'Pendiente: ' + pendientes.join(', ')}</span>`
+          : (!puedo && o.motivo
+              ? html`<span class="sub vencido">${mayuscula(o.motivo)}</span>`
+              : null)}
     </td>
 
     <td class="der">
-      <button class="btn" disabled=${subiendo}
-        onClick=${() => alSubir(o.id, o.soportes > 0)}>
-        ${subiendo ? 'Subiendo…' : (o.soportes ? 'Añadir' : 'Subir soporte')}
-      </button>
+      ${admiteSoporte
+        ? html`<button class="btn" disabled=${subiendo}
+            onClick=${() => alSubir(o.id, o.soportes > 0)}>
+            ${subiendo ? 'Cargando…'
+              : (o.soportes ? 'Añadir soporte' : 'Cargar soporte')}
+          </button>`
+        : html`<span class="sub">${o.soportes + (o.soportes === 1
+            ? ' archivo' : ' archivos')}</span>`}
     </td>
   </tr>`;
 }
@@ -700,6 +1017,7 @@ function Fila({ o, elegida, alElegir, alSubir, alGuardarValor, alGuardarCorreo, 
 function CampoValor({ o, alGuardar }) {
   const [texto, setTexto] = useState(o.valor == null ? '' : String(o.valor));
   const [tocado, setTocado] = useState(false);
+  const [editando, setEditando] = useState(false);
   const previo = useRef(o.valor == null ? '' : String(o.valor));
 
   useEffect(() => {
@@ -716,11 +1034,15 @@ function CampoValor({ o, alGuardar }) {
     if (!ok) setTexto(previo.current);
   }
 
+  /* Mientras se escribe, el numero va crudo: meter los puntos a cada tecla
+     mueve el cursor y pelea con quien escribe. Al salir se muestra con los
+     separadores, que es como se lee una cifra de dinero. */
   return html`<input type="text" inputMode="numeric" class="entrada"
-    placeholder="—" value=${texto}
+    placeholder="—" value=${editando ? texto : conMiles(texto)}
     aria-label=${'Valor de ' + o.municipio + ' ' + o.impuesto}
+    onFocus=${() => setEditando(true)}
     onInput=${(e) => { setTocado(true); setTexto(e.target.value); }}
-    onBlur=${salir}
+    onBlur=${() => { setEditando(false); salir(); }}
     onKeyDown=${(e) => { if (e.key === 'Enter') e.target.blur(); }} />`;
 }
 
@@ -740,7 +1062,8 @@ function CampoCorreo({ o, alGuardar }) {
   }
 
   return html`<div style=${{ marginTop: '6px' }}>
-    <span class="sub vencido">Sin correo registrado. Escríbelo una vez y queda guardado.</span>
+    <span class="sub vencido">Sin correo registrado. Al guardarlo queda
+      asociado al municipio.</span>
     <input type="text" class="entrada ancha" placeholder="alguien@municipio.gov.co"
       value=${texto} disabled=${guardando}
       aria-label=${'Correo de la oficina de ' + o.municipio}
@@ -783,7 +1106,7 @@ function Revisar({ soportes, alMarcar, alCerrar, trabajando }) {
 
       <div class="envio">
         <aside class="fichas">
-          <span class="sub">Esto es lo que va en la comunicación</span>
+          <span class="sub">Contenido de la comunicación</span>
           ${ficha('Valor a girar', s.valor_texto)}
           ${ficha('NIT del municipio', s.nit)}
           ${ficha('Consecutivo de giro', s.consecutivo)}
@@ -797,7 +1120,7 @@ function Revisar({ soportes, alMarcar, alCerrar, trabajando }) {
           ${s.vista
             ? html`<iframe class="vista" src=${s.vista}
                 title=${'Soporte de ' + s.municipio}></iframe>`
-            : html`<p class="vacio">Esta obligación no tiene soporte.</p>`}
+            : html`<p class="vacio">La obligación no tiene soporte cargado.</p>`}
         </div>
       </div>
 
@@ -805,24 +1128,24 @@ function Revisar({ soportes, alMarcar, alCerrar, trabajando }) {
         <button class=${'btn ' + (s.revisado ? '' : 'btn-principal')}
           disabled=${trabajando}
           onClick=${async () => { await alMarcar(s.id, true, s.soporte_id); avanzar(); }}>
-          ${s.revisado ? 'Verificado ✓' : 'El documento es correcto'}
+          ${s.revisado ? 'Documento verificado' : 'Confirmar documento'}
         </button>
         <button class="btn btn-malo" disabled=${trabajando}
           onClick=${async () => {
             const r = await alMarcar(s.id, false, s.soporte_id);
             if (r !== 'cerrado') avanzar();
           }}>No corresponde</button>
-        <span class="sub">${listos} de ${soportes.length} verificados</span>
+        <span class="sub">${listos} de ${soportes.length} documentos verificados</span>
         <button class=${'btn ' + (todo ? 'btn-principal' : '')}
           style=${{ marginLeft: 'auto' }} disabled=${trabajando} onClick=${alCerrar}>
-          ${todo ? 'Autorizar el envío de ' + soportes.length : 'Cancelar'}
+          ${todo ? 'Autorizar envío de ' + soportes.length : 'Cancelar'}
         </button>
       </div>
     </div>
   </div>`;
 }
 
-/* ---------- RESPUESTAS ---------------------------------------------------- */
+/* RESPUESTAS */
 
 function Respuestas({ filas, alRecargar }) {
   const [trabajando, setTrabajando] = useState(false);
@@ -850,25 +1173,27 @@ function Respuestas({ filas, alRecargar }) {
       <h1>Respuestas</h1>
       <span class="der">
         <button class="btn btn-principal" disabled=${trabajando} onClick=${revisar}>
-          ${trabajando ? 'Revisando…' : 'Revisar respuestas ahora'}
+          ${trabajando ? 'Consultando…' : 'Consultar respuestas'}
         </button>
       </span>
     </div>
 
     ${fallo ? html`<div class="error">${fallo}</div>` : null}
     ${resumen ? html`<div class="ok">
-      ${resumen.con_respuesta} con respuesta nueva ·
-      ${resumen.con_sellado} documentos guardados
-      ${resumen.pendientes ? ' · ' + resumen.pendientes + ' quedaron para la próxima' : ''}
+      ${resumen.con_respuesta} obligaciones con respuesta ·
+      ${resumen.con_sellado} soportes sellados archivados
+      ${resumen.pendientes
+        ? ' · ' + resumen.pendientes + ' pendientes para la siguiente consulta'
+        : ''}
     </div>` : null}
 
     <div class="panel">
-      <div class="panel-cab"><h2>Enviadas</h2>
+      <div class="panel-cab"><h2>Comunicaciones enviadas</h2>
         <span class="der">${filas.length}</span></div>
       <table>
         <thead><tr>
           <th>Municipio</th><th>Impuesto</th><th class="num">Periodo</th>
-          <th>Respondieron</th><th>Estado</th><th class="der">Documento</th>
+          <th class="num">Respuesta</th><th>Estado</th><th class="der">Soporte sellado</th>
         </tr></thead>
         <tbody>
           ${filas.map((o) => html`<tr key=${o.id}>
@@ -878,7 +1203,7 @@ function Respuestas({ filas, alRecargar }) {
             <td class="num">${o.periodo}</td>
             <td>${o.fecha_respuesta
               ? html`${o.fecha_respuesta.slice(0, 10)}`
-              : html`<span class="sub">sin respuesta</span>`}</td>
+              : html`<span class="sub">Sin respuesta</span>`}</td>
             <td><span class=${'pildora p-' + o.estado}>${o.estado}</span></td>
             <td class="der">${
               /* Tres casos, no dos: sin responder, respondieron sin adjuntar
@@ -886,20 +1211,29 @@ function Respuestas({ filas, alRecargar }) {
                  veia, y es el que hay que ir a reclamar. */
               o.tiene_sellado
                 ? html`<button class="btn" onClick=${() => abrir(o.id)}>
-                    ${o.sellados > 1 ? 'Ver sellados (' + o.sellados + ')' : 'Ver sellado'}
+                    ${o.sellados > 1 ? 'Ver soportes (' + o.sellados + ')' : 'Ver soporte'}
                   </button>`
                 : o.fecha_respuesta
-                ? html`<span class="sub porvencer">respondieron sin adjuntar</span>`
+                ? html`<span class="sub porvencer">Respuesta sin anexo</span>`
                 : html`<span class="sub">—</span>`}</td>
           </tr>`)}
         </tbody>
       </table>
-      ${!filas.length ? html`<p class="vacio">Todavía no has enviado nada.</p>` : null}
+      ${!filas.length ? html`<p class="vacio"><b>Sin comunicaciones enviadas</b>Las obligaciones
+        aparecen aquí una vez enviadas a la oficina.</p>` : null}
     </div>
   </${Fragment}>`;
 }
 
-/* ---------- CARGA MASIVA -------------------------------------------------- */
+/* CARGA MASIVA */
+
+/* El servidor nombra los estados del plan para si mismo; esto es lo que lee
+   la persona. "sin pareja" no dice que hacer, "Sin coincidencia" si. */
+const ET_CARGA = {
+  emparejado: 'Emparejado',
+  elegir: 'Requiere selección',
+  'sin pareja': 'Sin coincidencia'
+};
 
 /**
  * Veinte PDF de golpe. El servidor dice a que obligacion se parece cada uno
@@ -981,31 +1315,31 @@ function CargaMasiva({ alRecargar }) {
 
   return html`<${Fragment}>
     <div class="cab"><h1>Carga masiva</h1>
-      <span class="der">El nombre del archivo tiene que traer el código DANE
-        de 5 cifras. Ejemplo: <b>05001 ICA 2026-11.pdf</b></span></div>
+      <span class="der">${plan ? plan.plan.length + ' archivos seleccionados' : ''}</span>
+    </div>
 
     ${fallo ? html`<div class="error">${fallo}</div>` : null}
 
     <div class="panel">
       <div class="panel-cab">
-        <h2>1 · Elige los archivos</h2>
+        <h2>Selección de archivos</h2>
         <span class="der">
           <button class="btn" disabled=${subiendo}
-            onClick=${() => archivos.current.click()}>Elegir los PDF</button>
+            onClick=${() => archivos.current.click()}>Seleccionar archivos</button>
         </span>
       </div>
 
       ${plan ? html`<${Fragment}>
         <table>
           <thead><tr>
-            <th>Archivo</th><th>Lo que leí</th><th>Obligación</th><th class="der">Carga</th>
+            <th>Archivo</th><th>Datos detectados</th><th>Obligación</th><th class="der">Resultado</th>
           </tr></thead>
           <tbody>
             ${plan.plan.map((it) => html`<tr key=${it.archivo}>
               <td><span class="ident">${it.archivo}</span>
                 <span class=${'sub ' + (it.estado === 'emparejado' ? 'aldia'
                   : it.estado === 'elegir' ? 'porvencer' : 'vencido')}>
-                  ${it.estado}${it.motivo ? ' · ' + it.motivo : ''}</span></td>
+                  ${ET_CARGA[it.estado] || it.estado}${it.motivo ? ' · ' + it.motivo : ''}</span></td>
               <td><span class="sub">${
                 (it.leido.dane || 'sin DANE') + ' · ' +
                 (it.leido.impuesto || 'sin impuesto') + ' · ' +
@@ -1015,9 +1349,9 @@ function CargaMasiva({ alRecargar }) {
                   ? html`<select value=${asignado[it.archivo] || ''}
                       onChange=${(e) => setAsignado((v) =>
                         Object.assign({}, v, { [it.archivo]: e.target.value }))}>
-                      <option value="">— no cargar —</option>
+                      <option value="">Sin asignar</option>
                       ${it.opciones.map((c) => html`<option key=${c.id} value=${c.id}>
-                        ${c.et}${c.soportes ? ' (ya tiene ' + c.soportes + ')' : ''}
+                        ${c.et}${c.soportes ? ' (' + c.soportes + ' cargados)' : ''}
                       </option>`)}
                     </select>`
                   : html`<span class="sub">—</span>`}
@@ -1025,7 +1359,7 @@ function CargaMasiva({ alRecargar }) {
               <td class="der">${
                 resultados[it.archivo]
                   ? (resultados[it.archivo].ok
-                      ? html`<span class="sub aldia">cargado</span>`
+                      ? html`<span class="sub aldia">Cargado</span>`
                       : html`<span class="sub vencido">${resultados[it.archivo].motivo}</span>`)
                   : html`<span class="sub">—</span>`}</td>
             </tr>`)}
@@ -1033,7 +1367,7 @@ function CargaMasiva({ alRecargar }) {
         </table>
 
         <div class="panel-cab" style=${{ borderTop: '1px solid var(--borde)', borderBottom: 0 }}>
-          <h2>2 · Cargar</h2>
+          <h2>Confirmación</h2>
           <span class="der">
             <button class="btn btn-principal" disabled=${!aCargar.length || subiendo}
               onClick=${subirTodo}>
@@ -1044,11 +1378,26 @@ function CargaMasiva({ alRecargar }) {
             </button>
           </span>
           <span class="sub">${plan.plan.length - aCargar.length > 0
-            ? (plan.plan.length - aCargar.length) + ' archivos quedan fuera.'
-            : 'Todos los archivos tienen destino.'}</span>
+            ? (plan.plan.length - aCargar.length) + ' archivos sin destino asignado.'
+            : 'Todos los archivos tienen destino asignado.'}</span>
         </div>
-      </${Fragment}>` : html`<p class="vacio">Elige los PDF y te digo a qué obligación
-        va cada uno antes de subir nada.</p>`}
+      </${Fragment}>` : html`<div class="instruccion">
+        <p>Antes de cargar nada se muestra a qué obligación corresponde cada
+          archivo, para confirmarlo.</p>
+        <h3>Cómo nombrar los archivos</h3>
+        <dl>
+          <dt>Código DANE de cinco cifras</dt>
+          <dd>Es obligatorio. Sin él no hay emparejamiento posible, porque es
+            lo único que identifica un municipio sin ambigüedad.</dd>
+          <dt>Impuesto</dt>
+          <dd>Se reconoce por la palabra: ICA, RETEICA, AUTORRETEICA o EXOGENA.</dd>
+          <dt>Periodo</dt>
+          <dd>El año va primero y con separador: <b>2026-11</b>, <b>2026-B6</b>.
+            Escrito al revés no se reconoce.</dd>
+        </dl>
+        <p class="ejemplos">Nombres válidos:${' '}
+          <b>05001 ICA 2026-11.pdf</b>, <b>11001 RETEICA 2026-B6.pdf</b></p>
+      </div>`}
     </div>
 
     <input type="file" multiple ref=${archivos} style=${{ display: 'none' }}
@@ -1056,7 +1405,7 @@ function CargaMasiva({ alRecargar }) {
   </${Fragment}>`;
 }
 
-/* ---------- ALERTAS ------------------------------------------------------- */
+/* ALERTAS */
 
 /** Qué se vence y cuándo. Lo vencido alerta siempre, esté donde esté. */
 function Alertas() {
@@ -1072,11 +1421,11 @@ function Alertas() {
 
   return html`<${Fragment}>
     <div class="cab"><h1>Alertas</h1>
-      <span class="der">${datos.total} obligaciones abiertas ·
-        cortes a los ${datos.cortes.join(', ')} días</span></div>
+      <span class="der">${datos.total} obligaciones abiertas<br/>
+        Cortes a los ${datos.cortes.join(', ')} días</span></div>
 
     ${!datos.tramos.length
-      ? html`<div class="ok">No hay nada pendiente. Todo cerrado.</div>`
+      ? html`<div class="ok">Sin obligaciones pendientes.</div>`
       : datos.tramos.map((t) => html`<div class="panel" key=${t.id}
           style=${{ marginBottom: '16px' }}>
         <div class="panel-cab">
@@ -1088,7 +1437,7 @@ function Alertas() {
         <table>
           <thead><tr>
             <th>Municipio</th><th>Impuesto</th><th class="num">Periodo</th>
-            <th class="num der">Vence</th><th>Estado</th><th>Qué falta</th>
+            <th class="num der">Vence</th><th>Estado</th><th>Pendiente</th>
           </tr></thead>
           <tbody>
             ${t.filas.map((o) => html`<tr key=${o.id}>
@@ -1100,9 +1449,9 @@ function Alertas() {
                 <span class=${'sub ' + t.nivel}>${diasTexto(o.dias)}</span></td>
               <td><span class=${'pildora p-' + o.estado}>${o.estado}</span></td>
               <td><span class="sub">${
-                !o.soportes ? 'cargar el soporte'
+                !o.soportes ? 'Cargar soporte'
                 : o.falta.length ? o.falta.join(', ')
-                : !o.enviable ? o.motivo : 'lista para enviar'}</span></td>
+                : !o.enviable ? o.motivo : 'Lista para enviar'}</span></td>
             </tr>`)}
           </tbody>
         </table>
@@ -1110,21 +1459,74 @@ function Alertas() {
   </${Fragment}>`;
 }
 
-/* ---------- TABLERO (quien supervisa) ------------------------------------ */
+/* TABLERO (quien supervisa) */
 
 /**
- * Una cifra con su etiqueta. El numero grande primero, porque es lo que se
- * viene a leer; el nivel solo pinta las que piden algo.
+ * Una celda de la tira: la etiqueta encima y el valor debajo.
+ *
+ * El nivel solo se pone a lo que pide algo. Si cada cifra lleva color, el
+ * color deja de significar nada.
  */
-function Cifra({ et, valor, nivel, nota, alPulsar }) {
+function Celda({ et, valor, nivel, nota, alPulsar }) {
   const cuerpo = html`<${Fragment}>
-    <b class=${'cifra-num ' + (nivel || '')}>${valor}</b>
-    <span class="cifra-et">${et}</span>
-    ${nota ? html`<span class="sub">${nota}</span>` : null}
+    <span class="et">${et}</span>
+    <span class=${'valor ' + (nivel || '')}>${valor}</span>
+    ${nota ? html`<span class="nota">${nota}</span>` : null}
   </${Fragment}>`;
   return alPulsar
-    ? html`<button class="cifra cifra-btn" onClick=${alPulsar}>${cuerpo}</button>`
-    : html`<div class="cifra">${cuerpo}</div>`;
+    ? html`<button class="celda celda-btn" onClick=${alPulsar}>${cuerpo}</button>`
+    : html`<div class="celda">${cuerpo}</div>`;
+}
+
+/**
+ * La frase del tablero: que hay que mirar hoy, en palabras.
+ *
+ * Va armada por trozos y no interpolada en una sola plantilla, porque htm
+ * decide donde cortar las lineas y los espacios entre pedazos se pierden.
+ */
+function Resumen({ t, personas }) {
+  if (!t.total) {
+    return html`<p class="hallazgo">Todavía no hay obligaciones cargadas
+      para el mes en curso.</p>`;
+  }
+  const p = [];
+  const n = (x) => html`<b key=${p.length}>${x}</b>`;
+  const plural = (x, uno, varios) => (x === 1 ? uno : varios);
+
+  if (t.vencidas) {
+    p.push(n(t.vencidas));
+    p.push(plural(t.vencidas, ' obligación con el vencimiento superado',
+                              ' obligaciones con el vencimiento superado'));
+    const peor = personas.slice()
+      .filter((x) => x.metricas.vencidas)
+      .sort((a, b) => b.metricas.vencidas - a.metricas.vencidas)[0];
+    if (peor && peor.metricas.vencidas === t.vencidas) {
+      p.push(', todas de ' + peor.nombre);
+    } else if (peor && personas.length > 1) {
+      p.push(', ' + peor.metricas.vencidas + ' de ' + peor.nombre);
+    }
+    p.push('. ');
+  } else {
+    p.push('Ninguna obligación con el vencimiento superado. ');
+  }
+
+  if (t.sin_valor) {
+    p.push(n(t.sin_valor));
+    p.push(plural(t.sin_valor, ' está sin valor liquidado',
+                               ' están sin valor liquidado'));
+    p.push(t.vencen_7 ? ' y ' : '. ');
+  }
+  if (t.vencen_7) {
+    p.push(n(t.vencen_7));
+    p.push(plural(t.vencen_7, ' vence esta semana. ', ' vencen esta semana. '));
+  }
+  if (t.respondidas_sin_sellado) {
+    p.push(n(t.respondidas_sin_sellado));
+    p.push(plural(t.respondidas_sin_sellado,
+      ' oficina respondió sin anexar el soporte sellado.',
+      ' oficinas respondieron sin anexar el soporte sellado.'));
+  }
+  return html`<p class="hallazgo">${p}</p>`;
 }
 
 function Tablero({ alIr }) {
@@ -1136,7 +1538,7 @@ function Tablero({ alIr }) {
   }, []);
 
   if (fallo) return html`<div class="error">${fallo}</div>`;
-  if (!d) return html`<p class="vacio">Cargando el tablero…</p>`;
+  if (!d) return html`<p class="vacio">Cargando…</p>`;
 
   const t = d.total;
   const abiertas = t.total - t.aprobada;
@@ -1144,36 +1546,30 @@ function Tablero({ alIr }) {
   return html`<${Fragment}>
     <div class="cab">
       <h1>Tablero</h1>
-      <span class="der">${abiertas} obligaciones abiertas de ${t.total} ·
-        ${d.generado}</span>
+      <span class="der">${abiertas} de ${t.total} obligaciones abiertas<br/>
+        Actualizado ${d.generado}</span>
     </div>
 
-    ${d.modo === 'PRUEBA' ? html`<div class="aviso">
-      <b>Ambiente de pruebas.</b></div>` : null}
+    <${Resumen} t=${t} personas=${d.personas} />
 
-    <div class="cifras">
-      <${Cifra} et="Vencidas" valor=${t.vencidas}
+    <div class="tira">
+      <${Celda} et="Vencimiento superado" valor=${t.vencidas}
         nivel=${t.vencidas ? 'malo' : ''}
-        nota=${t.vencidas ? 'ya pasó la fecha' : 'ninguna'} />
-      <${Cifra} et="Vencen esta semana" valor=${t.vencen_7}
-        nivel=${t.vencen_7 ? 'regular' : ''} />
-      <${Cifra} et="Sin soporte" valor=${t.sin_soporte}
-        nivel=${t.sin_soporte ? 'regular' : ''} nota="falta el PDF" />
-      <${Cifra} et="Sin valor liquidado" valor=${t.sin_valor}
-        nivel=${t.sin_valor ? 'regular' : ''}
-        alPulsar=${() => alIr('valores')} nota="pulsa para revisarlas" />
-      <${Cifra} et="Enviadas, sin respuesta" valor=${t.enviada} />
-      <${Cifra} et="Respondidas sin sellado" valor=${t.respondidas_sin_sellado}
+        nota=${t.vencidas ? 'Requiere gestión inmediata' : 'Sin novedades'} />
+      <${Celda} et="Vencen esta semana" valor=${t.vencen_7}
+        nivel=${t.vencen_7 ? 'atencion' : ''} />
+      <${Celda} et="Sin valor liquidado" valor=${t.sin_valor}
+        nivel=${t.sin_valor ? 'atencion' : ''}
+        alPulsar=${() => alIr('valores')} nota="Revisar valores" />
+      <${Celda} et="Respuestas sin anexo" valor=${t.respondidas_sin_sellado}
         nivel=${t.respondidas_sin_sellado ? 'malo' : ''}
-        nota="hay que reclamarlo" />
-      <${Cifra} et="Con sellado guardado" valor=${t.con_sellado} nivel="bueno" />
-      <${Cifra} et="Cerradas" valor=${t.aprobada} nivel="bueno" />
+        nota=${t.respondidas_sin_sellado ? 'Soporte sellado pendiente' : 'Sin novedades'} />
     </div>
 
     <div class="panel">
       <div class="panel-cab">
-        <h2>Cómo va cada profesional</h2>
-        <span class="der">valor liquidado en total: ${pesos(t.valor_total)}</span>
+        <h2>Estado por profesional</h2>
+        <span class="der">Total liquidado ${pesos(t.valor_total)}</span>
       </div>
       <table>
         <thead><tr>
@@ -1185,17 +1581,17 @@ function Tablero({ alIr }) {
           <th class="num der">Enviadas</th>
           <th class="num der">Respondidas</th>
           <th class="num der">Cerradas</th>
-          <th class="num der">Valor liquidado</th>
+          <th class="num der">Total liquidado</th>
         </tr></thead>
         <tbody>
           ${d.personas.map((p) => {
             const m = p.metricas;
             return html`<tr key=${p.hoja}>
               <td><span class="ident">${p.nombre}</span>
-                <span class="sub">hoja ${p.hoja}</span></td>
+                <span class="sub">Hoja ${p.hoja}</span></td>
               <td class="num der">${m.total - m.aprobada}</td>
-              <td class=${'num der' + (m.vencidas ? ' sub vencido' : '')}>
-                ${m.vencidas || '—'}</td>
+              <td class=${'num der' + (m.vencidas ? ' malo' : '')}>
+                ${m.vencidas || html`<span class="raya">—</span>`}</td>
               <td class="num der">${m.sin_soporte || '—'}</td>
               <td class="num der">${m.sin_valor || '—'}</td>
               <td class="num der">${m.enviada || '—'}</td>
@@ -1210,17 +1606,17 @@ function Tablero({ alIr }) {
 
     <div class="panel" style=${{ marginTop: '16px' }}>
       <div class="panel-cab">
-        <h2>Ausencias abiertas</h2>
+        <h2>Ausencias vigentes</h2>
         <span class="der">
           <button class="btn" onClick=${() => alIr('vacaciones')}>
-            Registrar vacaciones</button>
+            Registrar ausencia</button>
         </span>
       </div>
       ${d.ausencias.length
         ? html`<table>
             <thead><tr>
-              <th>Quién</th><th>Desde</th><th>Hasta</th>
-              <th class="num der">Días</th><th>La cubre</th><th>Estado</th>
+              <th>Profesional</th><th class="num">Desde</th><th class="num">Hasta</th>
+              <th class="num der">Días hábiles</th><th>Respaldo</th><th>Estado</th>
             </tr></thead>
             <tbody>
               ${d.ausencias.map((a) => html`<tr key=${a.id}>
@@ -1231,16 +1627,16 @@ function Tablero({ alIr }) {
                   <span class="sub">${a.dias_calendario} de calendario</span></td>
                 <td>${a.nombre_backup}</td>
                 <td><span class=${'pildora ' + (a.vigente ? 'p-ENVIADA' : 'p-PENDIENTE')}>
-                  ${a.vigente ? 'en curso' : a.futura ? 'próxima' : 'terminada'}</span></td>
+                  ${a.vigente ? 'Vigente' : a.futura ? 'Programada' : 'Finalizada'}</span></td>
               </tr>`)}
             </tbody>
           </table>`
-        : html`<p class="vacio">Nadie está de vacaciones.</p>`}
+        : html`<p class="vacio"><b>Sin ausencias vigentes</b>Al registrar una ausencia, las obligaciones del profesional que vencen en esas fechas se asignan temporalmente a su respaldo.</p>`}
     </div>
   </${Fragment}>`;
 }
 
-/* ---------- VALORES (revisar lo que liquidaron) --------------------------- */
+/* VALORES (revisar lo que liquidaron) */
 
 /**
  * Lo que liquido cada profesional, para comprobarlo.
@@ -1270,7 +1666,8 @@ function Valores({ alRecargar }) {
     setFallo(''); setAviso('');
     try {
       await llamar('apiGuardarValor', id, texto);
-      setAviso('Valor corregido. Queda anotado a tu nombre en EVENTOS.');
+      setAviso('Valor actualizado. El cambio queda registrado en EVENTOS '
+               + 'a su nombre.');
       await traer(filtro);
       await alRecargar();
       return true;
@@ -1281,7 +1678,7 @@ function Valores({ alRecargar }) {
     setFallo(''); setAviso('');
     try {
       await llamar('apiAprobar', id);
-      setAviso('Obligación cerrada.');
+      setAviso('Obligación aprobada y cerrada.');
       await traer(filtro);
       await alRecargar();
     } catch (e) { setFallo(String(e.message || e)); }
@@ -1295,8 +1692,7 @@ function Valores({ alRecargar }) {
   return html`<${Fragment}>
     <div class="cab">
       <h1>Valores liquidados</h1>
-      <span class="der">${d.filas.length} obligaciones ·
-        ${sinValor} sin valor</span>
+      <span class="der">${d.filas.length} obligaciones · ${sinValor} sin valor liquidado</span>
     </div>
 
     ${fallo ? html`<div class="error">${fallo}</div>` : null}
@@ -1304,12 +1700,12 @@ function Valores({ alRecargar }) {
 
     <div class="panel">
       <div class="panel-cab">
-        <h2>Qué miro</h2>
+        <h2>Criterio de revisión</h2>
         <span class="der">
           <select value=${filtro} onChange=${(e) => setFiltro(e.target.value)}>
-            <option value="todas">todas las abiertas</option>
-            <option value="sin_valor">solo las que no tienen valor</option>
-            <option value="con_valor">solo las que ya tienen valor</option>
+            <option value="todas">Todas las obligaciones abiertas</option>
+            <option value="sin_valor">Sin valor liquidado</option>
+            <option value="con_valor">Con valor liquidado</option>
           </select>
         </span>
       </div>
@@ -1317,9 +1713,9 @@ function Valores({ alRecargar }) {
       <table>
         <thead><tr>
           <th>Municipio</th><th>Impuesto</th><th class="num">Periodo</th>
-          <th>De</th><th class="num der">Vence</th>
+          <th>Profesional</th><th class="num der">Vence</th>
           <th class="num der">Valor liquidado</th><th>Estado</th>
-          <th class="der">Qué hago</th>
+          <th class="der">Acciones</th>
         </tr></thead>
         <tbody>
           ${d.filas.map((o) => html`<tr key=${o.id}>
@@ -1337,18 +1733,26 @@ function Valores({ alRecargar }) {
             <td><span class=${'pildora p-' + o.estado}>${o.estado}</span>
               ${o.nota ? html`<span class="sub">${o.nota}</span>` : null}</td>
             <td class="der">
-              <button class="btn btn-malo" onClick=${() => setDevolviendo(o)}>
-                Devolver</button>
-              ${o.estado === 'RESPONDIDA'
+              ${/* Neutros, no rojos: una columna entera de botones rojos se
+                    convierte en una franja mas fuerte que los datos, y lo que
+                    hay que ver en esta pantalla son las cifras. */
+                ADMITEN_DEVOLUCION.indexOf(o.estado) >= 0
+                  ? html`<button class="btn" onClick=${() => setDevolviendo(o)}>
+                      Devolver</button>`
+                  : null}
+              ${ADMITEN_APROBACION.indexOf(o.estado) >= 0
                 ? html`<button class="btn" style=${{ marginLeft: '4px' }}
-                    onClick=${() => aprobar(o.id)}>Cerrar</button>`
+                    onClick=${() => aprobar(o.id)}>Aprobar</button>`
                 : null}
+              ${ADMITEN_DEVOLUCION.indexOf(o.estado) < 0 &&
+                ADMITEN_APROBACION.indexOf(o.estado) < 0
+                ? html`<span class="raya">—</span>` : null}
             </td>
           </tr>`)}
         </tbody>
       </table>
       ${!d.filas.length
-        ? html`<p class="vacio">No hay nada que revisar con ese filtro.</p>`
+        ? html`<p class="vacio"><b>Sin resultados</b>Ninguna obligación cumple el criterio seleccionado.</p>`
         : null}
     </div>
 
@@ -1375,7 +1779,8 @@ function Devolver({ o, alCerrar, alHecho }) {
     setFallo('');
     try {
       await llamar('apiDevolver', o.id, nota);
-      alHecho('Devuelta a quien la liquidó: ' + o.municipio + ' ' + o.impuesto);
+      alHecho('Obligación devuelta a ' + o.de + ': ' + o.municipio +
+              ' · ' + o.impuesto);
     } catch (e) {
       setFallo(String(e.message || e));
       setTrabajando(false);
@@ -1386,18 +1791,18 @@ function Devolver({ o, alCerrar, alHecho }) {
     <div class="modal" role="dialog" aria-modal="true" style=${{ maxWidth: '520px' }}>
       <div class="modal-cab">
         <div>
-          <h2>Devolver ${o.municipio} · ${o.impuesto}</h2>
-          <span class="sub">${o.periodo} · la liquidó ${o.de} ·
-            valor ${pesos(o.valor)}</span>
+          <h2>Devolver obligación</h2>
+          <span class="sub">${o.municipio} · ${o.impuesto} · ${o.periodo}<br/>
+            Liquidada por ${o.de} por ${pesos(o.valor)}</span>
         </div>
       </div>
 
       ${fallo ? html`<div class="error">${fallo}</div>` : null}
 
-      <p class="sub">Escribe qué está mal. Lo va a leer quien la rehaga, y una
-        obligación que vuelve sin motivo se devuelve otra vez igual.</p>
+      <p class="sub">Indique el motivo de la devolución. Lo leerá el profesional
+        que deba corregirla, y queda registrado en la obligación.</p>
       <input type="text" class="entrada ancha" autoFocus
-        placeholder="el valor no cuadra con el soporte"
+        placeholder="El valor no corresponde al soporte adjunto"
         value=${nota} disabled=${trabajando}
         aria-label="Motivo de la devolución"
         onInput=${(e) => setNota(e.target.value)}
@@ -1406,14 +1811,14 @@ function Devolver({ o, alCerrar, alHecho }) {
       <div class="modal-pie">
         <button class="btn btn-principal" disabled=${trabajando || !nota.trim()}
           onClick=${mandar}>
-          ${trabajando ? 'Devolviendo…' : 'Devolver'}</button>
+          ${trabajando ? 'Devolviendo…' : 'Devolver obligación'}</button>
         <button class="btn" disabled=${trabajando} onClick=${alCerrar}>Cancelar</button>
       </div>
     </div>
   </div>`;
 }
 
-/* ---------- VACACIONES --------------------------------------------------- */
+/* VACACIONES */
 
 /**
  * Los dias que se va, contados en el navegador para verlos antes de guardar.
@@ -1469,9 +1874,9 @@ function Vacaciones() {
     setFallo(''); setAviso('');
     try {
       const r = await llamar('apiGuardarAusencia', form);
-      setAviso('Registrada. ' + r.dias_habiles + ' días hábiles (' +
+      setAviso('Ausencia registrada: ' + r.dias_habiles + ' días hábiles (' +
                r.dias_calendario + ' de calendario). ' + r.cubiertas +
-               ' obligación(es) vencen en esas fechas y le aparecerán a quien cubre.');
+               ' obligación(es) vencen en esas fechas y se asignan al respaldo.');
       setForm({ correo_ausente: '', correo_backup: '', desde: '', hasta: '', nota: '' });
       await traer();
     } catch (e) { setFallo(String(e.message || e)); }
@@ -1483,7 +1888,7 @@ function Vacaciones() {
     setFallo(''); setAviso('');
     try {
       await llamar('apiCerrarAusencia', id);
-      setAviso('Ausencia cerrada. Las obligaciones dejan de aparecerle a quien cubría.');
+      setAviso('Ausencia finalizada. Las obligaciones regresan a su responsable.');
       await traer();
     } catch (e) { setFallo(String(e.message || e)); }
     finally { setTrabajando(false); }
@@ -1493,23 +1898,33 @@ function Vacaciones() {
   if (!d) return html`<p class="vacio">Cargando…</p>`;
 
   const gente = d.profesionales;
+  const vigentes = d.ausencias.filter((a) => a.vigente);
 
   return html`<${Fragment}>
     <div class="cab">
-      <h1>Vacaciones y ausencias</h1>
-      <span class="der">las obligaciones no cambian de hoja: le aparecen
-        a quien cubre mientras dure</span>
+      <h1>Ausencias</h1>
+      <span class="der">${vigentes.length} vigentes · ${d.ausencias.length} registradas</span>
     </div>
+
+    <p class="hallazgo">${
+      vigentes.length
+        ? vigentes.map((a) => a.nombre_backup + ' cubre a ' + a.nombre_ausente +
+            ' hasta el ' + a.hasta_texto + '.').join(' ')
+        : 'Ninguna ausencia vigente en este momento.'}</p>
 
     ${fallo ? html`<div class="error">${fallo}</div>` : null}
     ${aviso ? html`<div class="ok">${aviso}</div>` : null}
 
     <div class="panel">
-      <div class="panel-cab"><h2>Registrar una ausencia</h2></div>
+      <div class="panel-cab">
+        <h2>Registrar una ausencia</h2>
+        <span class="der">Las obligaciones permanecen en la hoja de origen y se
+          asignan temporalmente al respaldo</span>
+      </div>
       <div class="formulario">
-        <label>Quién se va
+        <label>Profesional
           <select value=${form.correo_ausente} onChange=${cambiar('correo_ausente')}>
-            <option value="">— elige —</option>
+            <option value="">Seleccione…</option>
             ${gente.map((p) => html`<option key=${p.correo} value=${p.correo}>
               ${p.nombre}</option>`)}
           </select>
@@ -1523,18 +1938,18 @@ function Vacaciones() {
           <input type="date" value=${form.hasta} onChange=${cambiar('hasta')} />
         </label>
 
-        <label>Quién lo cubre
+        <label>Respaldo
           <select value=${form.correo_backup} onChange=${cambiar('correo_backup')}>
-            <option value="">— elige —</option>
+            <option value="">Seleccione…</option>
             ${gente.filter((p) => p.correo !== form.correo_ausente)
                    .map((p) => html`<option key=${p.correo} value=${p.correo}>
               ${p.nombre}</option>`)}
           </select>
         </label>
 
-        <label class="ancho">Nota (para qué queda escrito)
+        <label class="ancho">Observación
           <input type="text" class="entrada ancha" value=${form.nota}
-            placeholder="vacaciones de fin de año"
+            placeholder="Vacaciones de fin de año"
             onChange=${cambiar('nota')} />
         </label>
       </div>
@@ -1543,25 +1958,25 @@ function Vacaciones() {
         <span class="sub">
           ${dias
             ? html`<b>${dias.habiles} días hábiles</b> · ${dias.calendario} de
-                calendario, contando el primero y el último. No descuenta festivos.`
-            : 'Elige las dos fechas para ver cuántos días son.'}
+                calendario, incluidos el primero y el último. No descuenta festivos.`
+            : 'Seleccione las fechas para calcular los días.'}
         </span>
         <span class="der">
           <button class="btn btn-principal" disabled=${!completo || trabajando}
             onClick=${guardar}>
-            ${trabajando ? 'Guardando…' : 'Registrar la ausencia'}</button>
+            ${trabajando ? 'Registrando…' : 'Registrar ausencia'}</button>
         </span>
       </div>
     </div>
 
     <div class="panel" style=${{ marginTop: '16px' }}>
-      <div class="panel-cab"><h2>Las que hay</h2>
+      <div class="panel-cab"><h2>Ausencias registradas</h2>
         <span class="der">${d.ausencias.length}</span></div>
       <table>
         <thead><tr>
-          <th>Quién</th><th class="num">Desde</th><th class="num">Hasta</th>
-          <th class="num der">Días hábiles</th><th>La cubre</th>
-          <th>Estado</th><th>Nota</th><th class="der"></th>
+          <th>Profesional</th><th class="num">Desde</th><th class="num">Hasta</th>
+          <th class="num der">Días hábiles</th><th>Respaldo</th>
+          <th>Estado</th><th>Observación</th><th class="der"></th>
         </tr></thead>
         <tbody>
           ${d.ausencias.map((a) => html`<tr key=${a.id}>
@@ -1573,42 +1988,37 @@ function Vacaciones() {
             <td>${a.nombre_backup}</td>
             <td><span class=${'pildora ' + (a.estado === 'CERRADA' ? 'p-APROBADA'
                   : a.vigente ? 'p-ENVIADA' : 'p-PENDIENTE')}>
-              ${a.estado === 'CERRADA' ? 'cerrada'
-                : a.vigente ? 'en curso' : a.futura ? 'próxima' : 'terminada'}</span></td>
+              ${a.estado === 'CERRADA' ? 'Finalizada'
+                : a.vigente ? 'Vigente' : a.futura ? 'Programada' : 'Vencida'}</span></td>
             <td><span class="sub">${a.nota || '—'}</span></td>
             <td class="der">${a.estado === 'ABIERTA'
               ? html`<button class="btn" disabled=${trabajando}
-                  onClick=${() => cerrar(a.id)}>Cerrar</button>`
+                  onClick=${() => cerrar(a.id)}>Finalizar</button>`
               : html`<span class="sub">${a.cerrada_el}</span>`}</td>
           </tr>`)}
         </tbody>
       </table>
       ${!d.ausencias.length
-        ? html`<p class="vacio">No hay ninguna ausencia registrada.</p>`
+        ? html`<p class="vacio"><b>Sin registros</b>No se ha registrado ninguna ausencia.</p>`
         : null}
     </div>
   </${Fragment}>`;
 }
 
-/* ---------- arranque ------------------------------------------------------ */
+/* arranque */
 
-/*
- * mostrarFallo y los dos window.addEventListener ya estan definidos, en el
- * primer <script> del <head>. Ahi tienen que estar, y no aqui: definidos en
- * este bloque, un fallo de React lo aborta entero y no llegan a existir, que
- * es precisamente lo que dejaba la pantalla en blanco y sin explicacion.
- *
- * Que las librerias hayan llegado tambien se comprobo ya, arriba del todo.
- */
+/* mostrarFallo, los manejadores de error y la comprobacion de las librerias
+   estan en el primer <script> del <head>, no aqui: en este bloque, un fallo
+   de React los abortaria antes de que existieran. */
 llamar('apiInicio').then(function (inicio) {
   try {
     ReactDOM.createRoot(document.getElementById('raiz'))
       .render(html`<${App} inicio=${inicio} />`);
   } catch (e) {
-    mostrarFallo('al pintar la pantalla', e);
+    mostrarFallo('presentación de la pantalla', e);
   }
 }).catch(function (e) {
-  mostrarFallo('en apiInicio, en el servidor', e);
+  mostrarFallo('apiInicio, en el servidor', e);
 });
 </script>
 </body>
