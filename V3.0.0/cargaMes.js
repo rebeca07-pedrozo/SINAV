@@ -118,23 +118,6 @@ function adhesivosDelMes(anio, mes) {
 }
 
 /**
- * Trae a las obligaciones ya cargadas los stickers que les falten.
- *
- * El sticker se copia una sola vez, cuando prepararElMes crea la obligacion.
- * Si la hoja de correspondencia llega despues, prepararElMes ya no sirve:
- * salta las obligaciones que existen, y existen todas. Esta es la segunda
- * pasada.
- *
- *   1. Pega en ADHESIVOS la hoja nueva de correspondencia.
- *   2. Corre completarAdhesivos().
- *
- * Solo rellena lo que esta vacio: nunca pisa un sticker ya puesto, ni toca
- * las obligaciones cerradas. Y al final dice cuales siguen sin sticker, con
- * su municipio, para poder reclamarlos de una vez en vez de uno por uno.
- *
- * Con otro mes:  completarAdhesivos(2026, 11)
- */
-/**
  * Si la hoja ADHESIVOS se puede leer para un mes, y si no, por que.
  *
  * adhesivosDelMes() necesita DOS columnas: la del municipio y la del mes. Si
@@ -234,6 +217,23 @@ function diagnosticarAdhesivos(anio, mes) {
   return l.join('\n');
 }
 
+/**
+ * Trae a las obligaciones ya cargadas los stickers que les falten.
+ *
+ * El sticker se copia una sola vez, cuando prepararElMes crea la obligacion.
+ * Si la hoja de correspondencia llega despues, prepararElMes ya no sirve:
+ * salta las obligaciones que existen, y existen todas. Esta es la segunda
+ * pasada.
+ *
+ *   1. Pega en ADHESIVOS la hoja nueva de correspondencia.
+ *   2. Corre completarAdhesivos().
+ *
+ * Solo rellena lo que esta vacio: nunca pisa un sticker ya puesto, ni toca
+ * las obligaciones cerradas. Y al final dice cuales siguen sin sticker, con
+ * su municipio, para poder reclamarlos de una vez en vez de uno por uno.
+ *
+ * Con otro mes:  completarAdhesivos(2026, 11)
+ */
 function completarAdhesivos(anio, mes) {
   var hoy = new Date();
   var a = Number(anio) || hoy.getFullYear();
