@@ -283,8 +283,19 @@ en el código.
 | Una por mes | Sí | El número del sticker |
 
 La columna del mes se reconoce por el encabezado, igual que en CALENDARIO: una
-fecha, `2026-11`, `NOV-2026` o que contenga `NOV`. No hace falta que esté
-limpia ni ordenada, solo que el encabezado del mes se entienda.
+fecha, `2026-11`, `NOV-2026`, `NOVIEMBRE 2026`, o que lleve `NOV` **como
+palabra** (`NOV - NUM`, que es como llega de correspondencia). No hace falta
+que esté limpia ni ordenada, solo que el encabezado del mes se entienda.
+
+> **Como palabra, no tres letras dentro de otra.** Esto era un `indexOf` pelado
+> y cobraba caro: `PERIODICIDAD` lleva `DIC` en la mitad (perio-**DIC**-idad) y
+> `forma_pago` lleva `AGO` (p-**AGO**). En diciembre SINAV tomaba
+> `PERIODICIDAD` por la columna del sticker, no sacaba ni uno, y el informe
+> decía que correspondencia no los había mandado. Si el encabezado trae año,
+> además tiene que ser **ese** año.
+
+Si no entra ningún sticker, **`diagnosticarAdhesivos()`** dice qué encabezados
+tiene la hoja, cuál tomó por el mes y cuántos lee. No escribe nada.
 
 ## 4 · USUARIOS
 

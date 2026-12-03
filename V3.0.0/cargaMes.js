@@ -35,6 +35,37 @@ var NOMBRES_MES_CORTOS = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN',
  * De que mes y año es una columna. Entiende OCT-2026, NOV 2026, 2026-11 y
  * una fecha de verdad en el encabezado.
  */
+/**
+ * El mes de un encabezado de ADHESIVOS, escrito como venga.
+ *
+ * Primero lo que mesDeColumna() entiende con ano: una fecha de verdad,
+ * 2026-12, DIC-2026. Si no, el nombre del mes SUELTO, que es como llegan las
+ * hojas de correspondencia: 'NOV - NUM' no lleva ano.
+ *
+ * Suelto quiere decir PALABRA, y no tres letras dentro de otra. Antes esto era
+ * un indexOf pelado y cobraba caro:
+ *
+ *   PERIODICIDAD  ->  perio-DIC-idad  ->  la tomaba por diciembre
+ *   forma_pago    ->  p-AGO           ->  la tomaba por agosto
+ *
+ * Las dos son columnas de este mismo proyecto. En diciembre, adhesivosDelMes()
+ * leia PERIODICIDAD esperando un numero, normAdhesivo descartaba 'MENSUAL' sin
+ * decir nada, no entraba ni un sticker, y el informe culpaba a correspondencia
+ * de no haberlos mandado.
+ */
+function mesDeEncabezado(encabezado) {
+  var p = mesDeColumna(encabezado);
+  if (p) return p;
+
+  var k = limpiar(encabezado);
+  if (!k) return null;
+  for (var i = 0; i < 12; i++) {
+    var re = new RegExp('(^|[^A-Z])' + NOMBRES_MES_CORTOS[i] + '[A-Z]*([^A-Z]|$)');
+    if (re.test(k)) return { anio: null, mes: i + 1 };
+  }
+  return null;
+}
+
 function mesDeColumna(encabezado) {
   if (encabezado instanceof Date && !isNaN(encabezado.getTime())) {
     return { anio: encabezado.getFullYear(), mes: encabezado.getMonth() + 1 };
@@ -95,9 +126,10 @@ function adhesivosDelMes(anio, mes) {
       if (cMun < 0 && k.indexOf('MUNICIPIO') >= 0) cMun = i;
       if (cImp < 0 && (k === 'OBLIGACION' || k === 'IMPUESTO')) cImp = i;
       if (cMes < 0) {
-        var m = mesDeColumna(c);
-        if (m && m.mes === mes) cMes = i;
-        else if (!m && k.indexOf(NOMBRES_MES_CORTOS[mes - 1]) >= 0) cMes = i;
+        // Si el encabezado trae ano, tiene que ser EL ano: una hoja con
+        // NOV-2025 y NOV-2026 al lado no puede dar lo mismo.
+        var m = mesDeEncabezado(c);
+        if (m && m.mes === mes && (m.anio === null || m.anio === anio)) cMes = i;
       }
     });
 
@@ -126,7 +158,7 @@ function adhesivosDelMes(anio, mes) {
  * que si correspondencia no los hubiera mandado, y no es lo mismo: lo primero
  * se arregla en la hoja en diez segundos.
  */
-function revisarHojaAdhesivos(mes) {
+function revisarHojaAdhesivos(anio, mes) {
   var h = libro().getSheetByName(HOJA.ADHESIVOS);
   if (!h) return { problema: 'no existe la hoja ADHESIVOS', cabeceras: [], meses: [] };
   if (h.getLastRow() < 2) {
@@ -145,20 +177,22 @@ function revisarHojaAdhesivos(mes) {
     var k = limpiar(c);
     if (cMun < 0 && k.indexOf('MUNICIPIO') >= 0) cMun = i;
     if (cImp < 0 && (k === 'OBLIGACION' || k === 'IMPUESTO')) cImp = i;
-    var p = mesDeColumna(c);
-    if (p) meses.push(NOMBRES_MES_CORTOS[p.mes - 1] + '-' + p.anio);
-    if (cMes < 0) {
-      if (p && p.mes === mes) cMes = i;
-      else if (!p && k.indexOf(NOMBRES_MES_CORTOS[mes - 1]) >= 0) cMes = i;
+    var p = mesDeEncabezado(c);
+    if (p) {
+      meses.push(NOMBRES_MES_CORTOS[p.mes - 1] + (p.anio ? '-' + p.anio : ''));
+      if (cMes < 0 && p.mes === mes && (p.anio === null || p.anio === anio)) cMes = i;
     }
   });
 
   var falta = [];
   if (cMun < 0) falta.push('ninguna columna lleva la palabra MUNICIPIO en el encabezado');
   if (cMes < 0) {
-    falta.push('ninguna columna se entiende como ' + NOMBRES_MES_CORTOS[mes - 1] +
-      (meses.length ? '. Las que si se entienden como un mes: ' + meses.join(', ')
-                    : '. No se entiende NINGUNA columna como un mes'));
+    falta.push('la hoja NO TIENE columna de ' + NOMBRES_MES_CORTOS[mes - 1] +
+      (meses.length
+        ? '. Los meses que si trae: ' + meses.join(', ') +
+          '. Si eso es todo lo que mando correspondencia, los stickers de ' +
+          NOMBRES_MES_CORTOS[mes - 1] + ' todavia no han llegado'
+        : '. No se entiende NINGUNA columna como un mes'));
   }
 
   return { problema: falta.join('. '), cabeceras: cab, meses: meses,
@@ -176,7 +210,7 @@ function diagnosticarAdhesivos(anio, mes) {
   var m = Number(mes) || (hoy.getMonth() + 1);
 
   _cacheAdhesivos = null;
-  var r = revisarHojaAdhesivos(m);
+  var r = revisarHojaAdhesivos(a, m);
   var l = ['ADHESIVOS, buscando ' + NOMBRE_MES[m - 1] + ' de ' + a + '.', ''];
 
   l.push('Encabezados de la hoja:');
@@ -250,7 +284,7 @@ function completarAdhesivos(anio, mes) {
   // comprobar que la hoja se puede leer. Si falta la columna del municipio o
   // la del mes, NINGUNO va a entrar, y el informe de abajo estaria culpando a
   // quien no tiene la culpa.
-  var revision = revisarHojaAdhesivos(m);
+  var revision = revisarHojaAdhesivos(a, m);
   if (revision.problema) {
     l.push('LA HOJA ADHESIVOS NO SE PUEDE LEER, y por eso no entro ninguno.');
     l.push('NO es que falten los stickers: es que no se encontro donde buscarlos.');
@@ -288,7 +322,7 @@ function completarAdhesivos(anio, mes) {
         // normAdhesivo sin decir nada, y entonces el municipio aparece en
         // ADHESIVOS y la obligacion sigue bloqueada igual.
         var et = o.municipio + ' \u00b7 ' + o.impuesto + ' \u00b7 ' + o.periodo;
-        var crudo = adhesivoCrudo(o.municipio, m);
+        var crudo = adhesivoCrudo(o.municipio, a, m);
         if (crudo) ilegibles.push(et + '  la hoja dice \u00ab' + crudo + '\u00bb');
         else sinSticker.push(et + '  (' + nombre + ')');
       }
@@ -327,7 +361,7 @@ function completarAdhesivos(anio, mes) {
  * menos de seis cifras, o con letras, normAdhesivo lo descarta y la
  * obligacion se queda bloqueada sin que nada lo diga.
  */
-function adhesivoCrudo(municipio, mes) {
+function adhesivoCrudo(municipio, anio, mes) {
   var h = libro().getSheetByName(HOJA.ADHESIVOS);
   if (!h || h.getLastRow() < 2) return '';
   var todo = h.getRange(1, 1, h.getLastRow(), h.getLastColumn()).getValues();
@@ -337,8 +371,8 @@ function adhesivoCrudo(municipio, mes) {
     var k = limpiar(c);
     if (cMun < 0 && k.indexOf('MUNICIPIO') >= 0) cMun = i;
     if (cMes < 0) {
-      var p = mesDeColumna(c);
-      if (p && p.mes === mes) cMes = i;
+      var p = mesDeEncabezado(c);
+      if (p && p.mes === mes && (p.anio === null || p.anio === anio)) cMes = i;
     }
   });
   if (cMun < 0 || cMes < 0) return '';
