@@ -41,8 +41,13 @@ const DATOS = `
   const ESTADOS = ['LISTA', 'LISTA', 'ENVIADA', 'PENDIENTE', 'LISTA', 'DEVUELTA',
                    'ENVIADA', 'PENDIENTE', 'RESPONDIDA', 'LISTA', 'PENDIENTE',
                    'APROBADA'];
-  const VALORES = [12480600, 3920450, 1845000, null, 8734200, 2150000,
-                   5602300, null, 4180900, 960400, null, 7325100];
+  const VALORES = [12480600, 3920450, 1845000, null, 0, 2150000,
+                   5602300, null, 4180900, 960400, 0, 7325100];
+
+  // El medio de pago, que ahora se lee en la lista de Enviar
+  const PAGOS = ['PSE', 'EN OFICINA', 'PSE', 'EN OFICINA', 'PSE',
+                 'CHEQUE DE GERENCIA', 'EN OFICINA', 'PSE', 'EN OFICINA',
+                 'PSE', 'EN OFICINA', 'CHEQUE DE GERENCIA'];
 
   const filas = MUNICIPIOS.map((m, i) => {
     const [dane, municipio, impuesto, periodicidad, periodo, vence, dias] = m;
@@ -52,7 +57,7 @@ const DATOS = `
     const enviado = ['ENVIADA', 'RESPONDIDA', 'APROBADA'].includes(estado);
     const respondio = ['RESPONDIDA', 'APROBADA'].includes(estado);
     const falta = [];
-    if (!valor) falta.push('valor liquidado');
+    if (valor === null) falta.push('valor liquidado');
     if (i === 3 || i === 7) falta.push('sticker de correspondencia');
     return {
       id: dane + '|' + impuesto + '|' + periodo,
@@ -61,6 +66,8 @@ const DATOS = `
       cod_oficina: ['1420', '1433', '1447', '1001', '2310', '2455',
                     '2501', '3120', '3344', '3410', '4120', '4208'][i],
       nit: '890903938-8',
+      forma_pago: PAGOS[i],
+      ceros: valor === 0,
       valor, estado, soportes,
       soporte_revisado: estado === 'LISTA' && i !== 4,
       enviable: estado === 'LISTA' && !falta.length,
@@ -93,7 +100,7 @@ const DATOS = `
     vencen_7: lista.filter((o) => abierta(o) && o.dias >= 0 && o.dias <= 7).length,
     sin_soporte: lista.filter((o) => abierta(o) && !o.soportes).length,
     faltan_datos: lista.filter((o) => abierta(o) && o.falta.length).length,
-    sin_valor: lista.filter((o) => abierta(o) && !o.valor).length,
+    sin_valor: lista.filter((o) => abierta(o) && o.valor === null).length,
     valor_total: lista.reduce((t, o) => t + (o.valor || 0), 0),
     respondidas_sin_sellado: lista.filter((o) => o.fecha_respuesta && !o.tiene_sellado).length,
     con_sellado: lista.filter((o) => o.tiene_sellado).length
@@ -218,7 +225,8 @@ const DATOS = `
           impuesto: o.impuesto, periodo: o.periodo, vencimiento: o.vencimiento,
           cod_oficina: o.cod_oficina, valor_texto: '$' + (o.valor || 0).toLocaleString('es-CO'),
           nit: o.nit, consecutivo: '9413-' + o.cod_dane + '-11-001',
-          adhesivo: '4471' + o.cod_dane.slice(-2), forma_pago: 'Cheque de gerencia',
+          adhesivo: '4471' + o.cod_dane.slice(-2), forma_pago: o.forma_pago,
+          ceros: o.ceros,
           destinatarios: 'director' + o.cod_oficina + '@davivienda.com',
           copias_cuantas: 2, nombre: o.cod_dane + ' ' + o.impuesto + ' ' + o.periodo + '.pdf',
           peso_kb: 248, vista: '', revisado: false

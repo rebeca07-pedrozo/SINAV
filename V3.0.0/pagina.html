@@ -1,4 +1,4 @@
-<!-- SINAV-VERSION: pagina v3.2.1 · 2026-11-30 -->
+<!-- SINAV-VERSION: pagina v3.3.0 · 2026-12-03 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -632,7 +632,7 @@ const html = htm.bind(createElement);
  * comentarios son lo primero que desaparece si al archivo le pasa por encima
  * un limpiador, y entonces probarPagina() no la encuentra. Lee esta.
  */
-const VERSION = 'v3.2.1 · 2026-11-30';
+const VERSION = 'v3.3.0 · 2026-12-03';
 
 /** google.script.run, pero con promesas. */
 function llamar(fn, ...args) {
@@ -1023,13 +1023,18 @@ function Fila({ o, elegida, alElegir, alSubir, alGuardarValor, alGuardarCorreo, 
         : null}
     </td>
 
-    <td>${o.impuesto}<span class="sub">${o.periodicidad.toLowerCase()}</span></td>
+    <td>${o.impuesto}<span class="sub">${o.periodicidad.toLowerCase() +
+      (o.forma_pago ? ' · ' + o.forma_pago : '')}</span></td>
     <td class="num col-periodo">${o.periodo}</td>
     <td class="num der col-fecha">${o.vencimiento}
       <span class=${'sub ' + nivel}>${diasTexto(o.dias)}</span></td>
 
     <td class="num der col-valor">
-      <${CampoValor} o=${o} alGuardar=${alGuardarValor} /></td>
+      <${CampoValor} o=${o} alGuardar=${alGuardarValor} />
+      ${/* Un cero no es un valor que falte: es una liquidacion hecha, y el
+            correo de esa cambia de destinatarios. Hay que verlo aqui, que es
+            donde se escribe, y no al autorizar el envio. */
+        o.ceros ? html`<span class="sub">Solo director y subdirector</span>` : null}</td>
 
     <td class="col-estado">
       <span class=${'pildora p-' + o.estado}>${o.estado}</span>
@@ -1092,6 +1097,10 @@ function CampoValor({ o, alGuardar }) {
 /**
  * El correo que falta. Solo sale cuando no hay ninguno, y lo que se escriba
  * queda guardado para siempre: no se vuelve a preguntar por ese municipio.
+ *
+ * En ceros pide otra cosa y la guarda en otra columna: el director y el
+ * subdirector, que son los unicos que reciben esos envios. Lo que ya hubiera
+ * en `correos`, que lleva a toda la oficina, no se toca.
  */
 function CampoCorreo({ o, alGuardar }) {
   const [texto, setTexto] = useState('');
@@ -1105,9 +1114,15 @@ function CampoCorreo({ o, alGuardar }) {
   }
 
   return html`<div style=${{ marginTop: '6px' }}>
-    <span class="sub vencido">Sin correo registrado. Al guardarlo queda
-      asociado al municipio.</span>
-    <input type="text" class="entrada ancha" placeholder="alguien@municipio.gov.co"
+    <span class="sub vencido">${o.ceros
+      ? 'Va en ceros y no tenemos los correos en la base: escribe el del ' +
+        'director y el del subdirector de la oficina, separados por coma. ' +
+        'Solo hay que hacerlo una vez, quedan guardados para este municipio.'
+      : 'Sin correo registrado. Al guardarlo queda asociado al municipio.'}</span>
+    <input type="text" class="entrada ancha"
+      placeholder=${o.ceros
+        ? 'director1689@davivienda.com, subdirector1689@davivienda.com'
+        : 'alguien@municipio.gov.co'}
       value=${texto} disabled=${guardando}
       aria-label=${'Correo de la oficina de ' + o.municipio}
       onInput=${(e) => setTexto(e.target.value)}
@@ -1156,7 +1171,9 @@ function Revisar({ soportes, alMarcar, alCerrar, trabajando }) {
           ${ficha('Sticker de correspondencia', s.adhesivo)}
           ${ficha('Forma de pago', s.forma_pago)}
           ${ficha('Destinatarios', s.destinatarios,
-                  s.copias_cuantas ? 'con copia a ' + s.copias_cuantas + ' más' : '')}
+                  (s.ceros ? 'en ceros: solo director y subdirector' +
+                             (s.copias_cuantas ? ', ' : '') : '') +
+                  (s.copias_cuantas ? 'con copia a ' + s.copias_cuantas + ' más' : ''))}
           ${ficha('Archivo', s.nombre, s.peso_kb ? s.peso_kb + ' KB' : '')}
         </aside>
         <div>

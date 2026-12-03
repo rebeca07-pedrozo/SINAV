@@ -546,8 +546,10 @@ function puedeEnviar(fila) {
     return { ok: false, motivo: 'en estado ' + (f.estado || 'vacío') +
                                 '. El envío solo procede desde LISTA' };
   }
-  if (!normCorreos(f.correos) && !destinoPorDependencia(f)) {
-    return { ok: false, motivo: 'sin correo de oficina registrado' };
+  if (!destinatariosDe(f)) {
+    return { ok: false, motivo: enCeros(f)
+      ? 'en ceros: falta el correo del director y el subdirector de la oficina'
+      : 'sin correo de oficina registrado' };
   }
   return { ok: true, motivo: '' };
 }
@@ -563,11 +565,27 @@ function soporteRevisado(fila) {
   return true;
 }
 
+/**
+ * Una declaracion liquidada EN CEROS: el valor esta escrito y es cero.
+ *
+ * Vacio y cero NO son lo mismo. Vacio es "todavia no se ha liquidado"; cero
+ * es una liquidacion hecha que no da valor, y esa declaracion se presenta
+ * igual, pero el correo va a otra gente: en ceros no hay afectacion contable,
+ * asi que solo tiene que verlo quien presenta, no quien paga.
+ */
+function enCeros(fila) {
+  var v = normValor((fila || {}).valor);
+  return v !== '' && Number(v) === 0;
+}
+
 /** Lo que le falta a una obligacion para que el correo tenga sentido. */
 function faltaParaElCorreo(fila) {
   var f = fila || {};
   var falta = [];
-  if (!Number(normValor(f.valor))) falta.push('valor liquidado');
+  // Antes aqui caian el vacio y el cero por igual, porque Number('') y
+  // Number(0) son los dos falsos: una declaracion en ceros no se podia
+  // enviar nunca. Lo que falta es que NO ESTE ESCRITO.
+  if (normValor(f.valor) === '') falta.push('valor liquidado');
   if (!String(f.adhesivo || '').trim()) falta.push('sticker de correspondencia');
   return falta;
 }
@@ -606,6 +624,12 @@ function validarPaso(fila, a, perfil) {
      1. los correos escritos en CODIGOSYCORREOS para ese municipio
      2. si no hay, la dependencia: director<dep>@ y subdirector<dep>@
    Si no hay ninguno de los dos, la pantalla pide el correo y lo guarda.
+
+   EN CEROS ES OTRA LISTA. Una declaracion que se presenta en ceros no tiene
+   afectacion contable: no se elabora egreso ni se gira, asi que tesoreria y
+   los demas que van en copia cuando si hay valor no tienen nada que hacer con
+   ese correo. Va SOLO al director y al subdirector de la oficina, y en copia
+   lo que diga `copias_ceros` de CONFIG, nada mas.
  */
 
 /** El destino que se puede armar con la dependencia, o ''. */
@@ -619,12 +643,33 @@ function destinoPorDependencia(fila) {
 
 /** A donde va el correo de una obligacion. */
 function destinatariosDe(fila) {
+  if (enCeros(fila)) return destinatariosCeros(fila);
   return normCorreos((fila || {}).correos) || destinoPorDependencia(fila);
+}
+
+/**
+ * A donde va una declaracion en ceros: SOLO director y subdirector.
+ *
+ * La columna `correos` no se mira: esa lleva a toda la oficina. Vale primero
+ * lo que se haya escrito a mano en `correos_ceros` de CODIGOSYCORREOS, que es
+ * la salida para las oficinas donde el patron no sirve, y si no, el patron de
+ * la dependencia. Si no hay ninguno de los dos no hay destino, y la pantalla
+ * lo pide en la propia fila.
+ */
+function destinatariosCeros(fila) {
+  var f = fila || {};
+  return normCorreos(datosDe(f.cod_dane, f.impuesto).correos_ceros) ||
+         destinoPorDependencia(f);
 }
 
 /** Las copias fijas de CONFIG. */
 function copiasFijas() {
   return normCorreos(config('copias_fijas'));
+}
+
+/** Las copias de UN envio. En ceros son otras, y son las unicas. */
+function copiasDe(fila) {
+  return enCeros(fila) ? normCorreos(config('copias_ceros')) : copiasFijas();
 }
 
 /**
@@ -648,6 +693,8 @@ function codigosYCorreos() {
       cod_oficina: normCodigo(f[ix.cod_oficina], 4),
       municipio: String(f[ix.municipio] || '').trim(),
       correos: normCorreos(f[ix.correos]),
+      // opcional: la hoja se escribe a mano y puede no tenerla todavia
+      correos_ceros: 'correos_ceros' in ix ? normCorreos(f[ix.correos_ceros]) : '',
       forma_pago: normFormaPago(f[ix.forma_pago])
     };
   });
@@ -659,7 +706,24 @@ function datosDe(codDane, impuesto) {
   var t = codigosYCorreos();
   var dane = normCodigo(codDane, 5);
   return t[dane + '|' + impuesto] || t[dane + '|TODAS'] ||
-         { cod_oficina: '', municipio: '', correos: '', forma_pago: '' };
+         { cod_oficina: '', municipio: '', correos: '', correos_ceros: '',
+           forma_pago: '' };
+}
+
+/**
+ * La columna `correos_ceros` de CODIGOSYCORREOS, creada si no esta.
+ *
+ * Va SIEMPRE al final. La hoja se escribe a mano, y una columna metida en la
+ * mitad desalinea todo lo que ya hay debajo.
+ */
+function asegurarColumnaCeros() {
+  if ('correos_ceros' in indices(HOJA.CODIGOS)) return false;
+  var h = hoja(HOJA.CODIGOS);
+  var col = Math.max(h.getLastColumn(), 1) + 1;
+  h.getRange(1, col).setValue('correos_ceros');
+  olvidarHoja(HOJA.CODIGOS);
+  h.getRange(1, col).setFontWeight('bold');
+  return true;
 }
 
 /**
@@ -667,6 +731,12 @@ function datosDe(codDane, impuesto) {
  *
  * Escribe en CODIGOSYCORREOS, que es la memoria, y de paso en la obligacion
  * que se esta trabajando, para que se pueda enviar ya mismo.
+ *
+ * Si la obligacion esta EN CEROS, lo escrito son el director y el subdirector
+ * y va a `correos_ceros`. La columna `correos` no se toca: esa lleva a toda la
+ * oficina y sigue valiendo para los envios con valor. Por eso tampoco se
+ * copia a la fila de la obligacion, que no tiene esa columna: el destino de
+ * los ceros se resuelve leyendo CODIGOSYCORREOS en cada envio.
  */
 function apiGuardarCorreo(id, correosEscritos) {
   var correos = normCorreos(correosEscritos);
@@ -675,6 +745,9 @@ function apiGuardarCorreo(id, correosEscritos) {
   var o = buscarObligacion(id);
   if (!o) throw new Error('No existe la obligación ' + id);
   exigeMia(o);
+
+  var ceros = enCeros(o);
+  if (ceros) asegurarColumnaCeros();
 
   return conCerrojo(function () {
     var h = libro().getSheetByName(HOJA.CODIGOS);
@@ -688,8 +761,10 @@ function apiGuardarCorreo(id, correosEscritos) {
       if (imp === o.impuesto || imp === 'TODAS') fila = i + 2;
     });
 
+    var cual = ceros ? 'correos_ceros' : 'correos';
+
     if (fila) {
-      h.getRange(fila, ix.correos + 1).setValue(correos);
+      h.getRange(fila, ix[cual] + 1).setValue(correos);
       olvidarHoja(HOJA.CODIGOS);
     } else {
       var nueva = [];
@@ -698,16 +773,17 @@ function apiGuardarCorreo(id, correosEscritos) {
       if ('cod_oficina' in ix) nueva[ix.cod_oficina] = o.cod_oficina || '';
       if ('municipio' in ix) nueva[ix.municipio] = o.municipio || '';
       if ('obligacion' in ix) nueva[ix.obligacion] = o.impuesto || '';
-      nueva[ix.correos] = correos;
+      nueva[ix[cual]] = correos;
       agregarFilas(HOJA.CODIGOS, [nueva]);
     }
     _cacheCodigos = null;
 
-    escribirCampos(o._hoja, o._fila, { correos: correos });
+    if (!ceros) escribirCampos(o._hoja, o._fila, { correos: correos });
     registrar(id, EVENTO.CORREO_GUARDADO,
-              o.municipio + ' ' + o.impuesto + ': ' + correos);
+              o.municipio + ' ' + o.impuesto + ': ' + correos +
+              (ceros ? ' (en ceros: director y subdirector)' : ''));
 
-    return { id: id, correos: correos };
+    return { id: id, correos: correos, ceros: ceros };
   });
 }
 
@@ -781,7 +857,8 @@ function decorar(o) {
     cod_oficina: String(o.cod_oficina || ''),
     correos: normCorreos(o.correos),
     destinatarios: destinatariosDe(o),
-    pide_correo: !normCorreos(o.correos) && !destinoPorDependencia(o),
+    pide_correo: !destinatariosDe(o),
+    ceros: enCeros(o),
     forma_pago: String(o.forma_pago || ''),
     consecutivo: String(o.consecutivo || ''),
     adhesivo: String(o.adhesivo || ''),
@@ -987,7 +1064,7 @@ function apiSoportesParaRevisar(ids) {
       var archivos = listaIds(o.soporte_id);
       var vistos = {};
       listaIds(o.soporte_revisado).forEach(function (x) { vistos[x] = true; });
-      var copias = copiasFijas();
+      var copias = copiasDe(o);
 
       archivos.forEach(function (sid, k) {
         var nombreArchivo = '', pesoKB = 0;
@@ -1004,7 +1081,7 @@ function apiSoportesParaRevisar(ids) {
           cod_oficina: String(o.cod_oficina || ''), nit: String(o.nit || ''),
           valor_texto: pesos(o.valor), consecutivo: String(o.consecutivo || ''),
           adhesivo: String(o.adhesivo || ''), forma_pago: String(o.forma_pago || ''),
-          destinatarios: destinatariosDe(o),
+          destinatarios: destinatariosDe(o), ceros: enCeros(o),
           copias_cuantas: copias ? copias.split(',').length : 0,
           nombre: nombreArchivo, peso_kb: pesoKB, cual: k + 1, de: archivos.length,
           vista: 'https://drive.google.com/file/d/' + sid + '/preview',
@@ -1116,7 +1193,6 @@ function apiEnviar(ids) {
   var arranque = Date.now();
   var modo = entorno();
   var remitente = config('nombre_remitente') || 'Impuestos Davivienda';
-  var copias = modo === 'PRUEBA' ? '' : copiasFijas();
 
   var enviadas = [], rechazadas = [], pendientes = [], eventos = [];
 
@@ -1143,6 +1219,10 @@ function apiEnviar(ids) {
       continue;
     }
 
+    // Las copias se preguntan por obligacion: una en ceros no lleva las de
+    // siempre, lleva las suyas. Calcularlas una vez para todo el lote mandaba
+    // a tesoreria los ceros que vinieran en la misma tanda.
+    var copias = modo === 'PRUEBA' ? '' : copiasDe(o);
     var destinos = modo === 'PRUEBA' ? q.correo : destinatariosDe(o);
     var cuantos = destinos.split(',').length + (copias ? copias.split(',').length : 0);
     if (cuotaUsada() + cuantos > CUOTA_DIARIA) {
@@ -1652,8 +1732,11 @@ function asuntoOficina(o) {
     String(o.periodicidad || '').toUpperCase(),
     pesos(o.valor)
   ];
-  var egreso = String(config('egreso') || '').trim();
-  var giro = String(o.consecutivo || '').trim();
+  // En ceros no se elabora egreso ni se gira: anunciarlos en el asunto es
+  // mandar a la oficina a hacer algo que no hay que hacer.
+  var ceros = enCeros(o);
+  var egreso = ceros ? '' : String(config('egreso') || '').trim();
+  var giro = ceros ? '' : String(o.consecutivo || '').trim();
   if (egreso) partes.push('EGRESO ' + egreso + ' No');
   if (giro) partes.push(giro);
   return partes.join(' - ') + ' [' + marcador(o.id) + ']';
@@ -1664,9 +1747,11 @@ function datosDelCorreo(o, modo) {
   var egreso = String(config('egreso') || '25').trim();
   var codigo = String(config('codigo_departamento') || '').trim();
   var recibe = String(config('nombre_recibe') || '').trim();
+  var ceros = enCeros(o);
 
   return {
     modo: modo,
+    ceros: ceros,
     municipio: String(o.municipio || '').toUpperCase(),
     impuesto_largo: IMPUESTO_LARGO[o.impuesto] || o.impuesto,
     periodicidad: String(o.periodicidad || '').toUpperCase(),
@@ -1676,7 +1761,8 @@ function datosDelCorreo(o, modo) {
     nit: String(o.nit || '—'),
     dependencia: dependenciaDe(o) || '—',
     adhesivo: String(o.adhesivo || ''),
-    consecutivo: String(o.consecutivo || ''),
+    // en ceros se calla: no hay giro al que asignarle consecutivo
+    consecutivo: ceros ? '' : String(o.consecutivo || ''),
     forma_pago: String(o.forma_pago || '—'),
     vencimiento: fechaLarga(o.vencimiento),
     egreso: egreso,
@@ -1709,12 +1795,19 @@ function cuerpoTextoOficina(o, modo) {
     (d.adhesivo ? 'con el sticker No ' + d.adhesivo + ' ' : '') +
     'la ' + d.impuesto_largo + ' ' + d.periodicidad + ' del ' + d.vigencia +
     ', del Municipio ' + d.municipio + ', por el valor de ' + d.valor +
-    ' con el NIT ' + d.nit + ' a la dependencia ' + d.dependencia + '.', '',
-    'Favor realizar el pago por contingencia elaborando egreso ' + d.egreso +
-    (d.consecutivo ? ', de acuerdo al consecutivo de giro asignado para este pago No ' +
-      d.consecutivo : '') + ', realizar la presentación y el pago una vez reciban ' +
-    'el soporte.', '',
-    'Fecha de vencimiento el ' + d.vencimiento + '.', '',
+    ' con el NIT ' + d.nit + ' a la dependencia ' + d.dependencia + '.', '');
+
+  l.push(d.ceros
+    ? 'La presente declaración no genera afectación contable, por lo cual no ' +
+      'requiere la elaboración de egreso ni la asignación de consecutivo de ' +
+      'giro. Agradecemos adelantar únicamente la presentación ante la entidad ' +
+      'recaudadora una vez reciban el soporte.'
+    : 'Favor realizar el pago por contingencia elaborando egreso ' + d.egreso +
+      (d.consecutivo ? ', de acuerdo al consecutivo de giro asignado para este pago No ' +
+        d.consecutivo : '') + ', realizar la presentación y el pago una vez reciban ' +
+      'el soporte.', '');
+
+  l.push('Fecha de vencimiento el ' + d.vencimiento + '.', '',
     'Agradecemos dar respuesta SOBRE ESTE MISMO CORREO, sin iniciar uno nuevo,',
     'adjuntando la declaración con el sello de recibido.', '',
     'Cordialmente,', d.remitente);
@@ -1955,7 +2048,8 @@ var CONFIG_BASE = [
   ['rol_defecto', 'PROFESIONAL'],
   ['area_defecto', 'MUNICIPALES'],
   ['nivel_defecto', 'I'],
-  ['copias_fijas', '']
+  ['copias_fijas', ''],
+  ['copias_ceros', '']
 ];
 
 function instalar() {
@@ -1965,6 +2059,13 @@ function instalar() {
   l.push(asegurarHojasBase());
   l.push(asegurarHojasDeProfesionales());
   l.push(asegurarConfig());
+  try {
+    l.push(asegurarColumnaCeros()
+      ? HOJA.CODIGOS + ': columna correos_ceros creada'
+      : HOJA.CODIGOS + ': correos_ceros ya estaba');
+  } catch (e) {
+    l.push(HOJA.CODIGOS + ': no se pudo revisar correos_ceros (' + e.message + ')');
+  }
 
   var faltan = parametrosQueFaltan(leerConfigEntera());
   if (faltan.length) l.push('', 'OJO, faltan en CONFIG: ' + faltan.join(', '));

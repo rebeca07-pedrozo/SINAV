@@ -4,7 +4,7 @@
   "private": true,
   "description": "SINAV · control de obligaciones tributarias territoriales (Google Apps Script) · Banco Davivienda",
   "scripts": {
-    "test": "node tools/verificar.mjs",
+    "test": "node tools/verificar.mjs && node tools/ceros.mjs",
     "mock": "node tools/mock.mjs",
     "medir": "node tools/medir.mjs"
   }

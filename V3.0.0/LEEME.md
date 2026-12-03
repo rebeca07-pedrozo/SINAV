@@ -254,7 +254,8 @@ pantalla un correo que faltaba, queda aquí y no se vuelve a preguntar.
 | `obligacion` | No | A qué impuesto aplica. **Vacía o `TODAS` = a todos** |
 | `cod_oficina` | No | La dependencia, 4 cifras |
 | `correos` | No | A quién le llega. Separados por coma, punto y coma o espacio |
-| `forma_pago` | No | Lo que va escrito en el correo |
+| `correos_ceros` | No | **Solo para las declaraciones en ceros.** El director y el subdirector, cuando el `cod_oficina` no sirve para armarlos. La crea `instalar()` |
+| `forma_pago` | No | Lo que va escrito en el correo. Es el medio: `PSE`, `EN OFICINA`… |
 | `consecutivo` | No | La plantilla del consecutivo de giro |
 
 **El consecutivo de giro** no se inventa: cada municipio tiene el suyo, fijo,
@@ -314,7 +315,8 @@ Tablero no te aparece, es que `nivel` no dice `III`.
 | `egreso` | El número de egreso que va en el texto |
 | `codigo_departamento` | El código que va en la devolución del sellado |
 | `nombre_recibe` | A nombre de quién se devuelve |
-| `copias_fijas` | Correos en copia en todos los envíos |
+| `copias_fijas` | Correos en copia en los envíos **con valor** |
+| `copias_ceros` | Correos en copia en los envíos **en ceros**. Si está vacía, esos salen sin copia a nadie |
 | `carpeta_soportes` | La carpeta de Drive de los soportes |
 | `carpeta_sellados` | La carpeta de los sellados que devuelven |
 | `carpeta_exogenas` | La de exógenas, que van aparte |
@@ -484,7 +486,32 @@ El programa busca en este orden, y se queda con el primero que encuentre:
    director<dep>@<dominio_oficinas>, subdirector<dep>@<dominio_oficinas>
    ```
 
-Más lo que haya en `copias_fijas` de CONFIG, en copia siempre.
+Más lo que haya en `copias_fijas` de CONFIG, en copia.
+
+## Las declaraciones en ceros van a otra gente
+
+Una declaración **liquidada en ceros** (valor `0`, escrito; no es lo mismo que
+la casilla vacía) no tiene afectación contable: no se elabora egreso ni se
+gira. Así que tesorería y los demás que van en copia cuando hay valor no
+tienen nada que hacer con ese correo, y no se les manda.
+
+| | Con valor | En ceros |
+|---|---|---|
+| **Para** | La columna `correos`, o CODIGOSYCORREOS, o el patrón de dependencia | **Solo** `director<dep>@` y `subdirector<dep>@`. La columna `correos` no se mira |
+| **En copia** | `copias_fijas` de CONFIG | `copias_ceros` de CONFIG, y nada más |
+| **El texto** | Pide elaborar egreso y girar | Dice que no hay afectación contable, y que solo hay que presentarla |
+| **El asunto** | Lleva `EGRESO 25 No` y el consecutivo | No los lleva |
+
+Si un municipio en ceros **no tiene `cod_oficina`**, no hay con qué armar
+`director…@`: la fila lo dice y pide escribirlos ahí mismo. Lo que se escriba
+queda en la columna `correos_ceros` de CODIGOSYCORREOS y no se vuelve a
+preguntar por ese municipio. La columna `correos` **no se toca**: esa sigue
+valiendo para los envíos con valor.
+
+> El cero hay que **escribirlo**. Mientras la casilla del valor esté vacía, la
+> obligación sigue diciendo que falta el valor liquidado y no se envía. Un `0`
+> escrito es una liquidación hecha, y la fila avisa, debajo del valor, que ese
+> correo va solo al director y al subdirector.
 
 Los correos se validan y se limpian: se parten por coma, punto y coma o
 espacio, se pasan a minúsculas, se quitan los repetidos y se descarta lo que no

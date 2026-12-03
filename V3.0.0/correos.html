@@ -1,4 +1,4 @@
-<!-- SINAV-VERSION: correos v3.0.5 · 2026-11-29 -->
+<!-- SINAV-VERSION: correos v3.1.0 · 2026-12-03 -->
 <!--
   SINAV · correos.html — el correo que recibe la oficina.
 
@@ -11,8 +11,12 @@
   respetan de verdad. Nada de clases ni de hojas de estilo: las quitan.
 
   Los datos llegan en `d`, que arma datosDelCorreo() en codigo.js.
+
+  `d.ceros` es la liquidacion en ceros. Ese correo NO pide elaborar egreso ni
+  girar, porque no hay afectacion contable, y va solo al director y al
+  subdirector de la oficina (lo decide destinatariosCeros() en codigo.js).
 -->
-<div data-sinav-version="correos v3.0.5"
+<div data-sinav-version="correos v3.1.0"
      style="background:#f1f3f4;padding:24px 12px;
             font-family:-apple-system,'Segoe UI',Arial,Helvetica,sans-serif">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
@@ -137,6 +141,12 @@
       </td></tr>
 
       <tr><td style="padding:0 0 22px;font-size:14px;line-height:1.6;color:#111111">
+        <? if (d.ceros) { ?>
+        La presente declaración no genera afectación contable, por lo cual no
+        requiere la elaboración de egreso ni la asignación de consecutivo de
+        giro. Agradecemos adelantar únicamente la presentación ante la entidad
+        recaudadora una vez reciban el soporte.
+        <? } else { ?>
         Favor realizar el pago por contingencia elaborando egreso <?= d.egreso ?><?
         if (d.consecutivo) { ?>, de acuerdo al consecutivo de giro asignado para
         este pago No <?= d.consecutivo ?><? } ?>, realizar la presentación y el
@@ -145,6 +155,7 @@
         olvidar enviar el correo a GRP Conceptos Especiales; si no poseemos
         recaudo con ellos elaborar el cheque con el mismo egreso <?= d.egreso ?>
         y concepto 40 para pagar en otra entidad, o en la alcaldía.
+        <? } ?>
       </td></tr>
 
       <!-- Los aspectos, numerados -->
@@ -163,7 +174,8 @@
             <td valign="top" style="padding:0 0 12px;font-size:13px;line-height:1.55;color:#111111">
               Por favor una vez presentada la declaración (ante la entidad
               recaudadora y sellada con fecha de recibido), enviar por este medio
-              imagen del pago y enviar la declaración con el sello de recibido a
+              <? if (!d.ceros) { ?>imagen del pago y enviar <? } ?>la declaración
+              con el sello de recibido a
               Dpto. de impuestos<? if (d.codigo_departamento) { ?>, código
               <?= d.codigo_departamento ?><? } ?><? if (d.nombre_recibe) { ?> a
               nombre de <?= d.nombre_recibe ?><? } ?>. Si el departamento de
@@ -179,7 +191,9 @@
               Si por alguna eventualidad el día anterior a la fecha del
               vencimiento de la declaración no ha recibido en su oficina el
               formulario, por favor comunicarse conmigo con carácter urgente.
-              Solicitamos una vez recibido el correo tramitar el pago del mismo,
+              Solicitamos una vez recibido el correo tramitar
+              <? if (d.ceros) { ?>la presentación del mismo<? } else { ?>el pago
+              del mismo<? } ?>,
               no es necesario esperar a la fecha de vencimiento, para evitar
               sanciones tributarias; que de generarse, serán cargadas a la
               oficina responsable del trámite.</td>
