@@ -16,9 +16,10 @@
  * ---------------------------------------------------------------------------
  * QUE SE CORRE
  *
- *   prepararElMes()        el mes en curso, para los tres
- *   prepararElMes(2026, 11) un mes concreto
- *   cargarYasneidy()       solo lo de ella
+ *   prepararElMes()         el PERIODO VENCIDO, para los tres. Se declara mes
+ *                           vencido: en diciembre, el periodo de noviembre
+ *   prepararElMes(2026, 11) un periodo concreto
+ *   cargarYasneidy()        solo lo de ella
  *
  * Se puede correr las veces que haga falta: cada obligacion se crea una sola
  * vez, identificada por su id, y lo que ya esta escrito no se pisa.
@@ -32,11 +33,7 @@ var NOMBRES_MES_CORTOS = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN',
    =========================================================================== */
 
 /**
- * De que mes y año es una columna. Entiende OCT-2026, NOV 2026, 2026-11 y
- * una fecha de verdad en el encabezado.
- */
-/**
- * El mes de un encabezado de ADHESIVOS, escrito como venga.
+ * El mes de un encabezado, escrito como venga. ADHESIVOS y CALENDARIO.
  *
  * Primero lo que mesDeColumna() entiende con ano: una fecha de verdad,
  * 2026-12, DIC-2026. Si no, el nombre del mes SUELTO, que es como llegan las
@@ -66,6 +63,13 @@ function mesDeEncabezado(encabezado) {
   return null;
 }
 
+/**
+ * De que mes y año es una columna, CUANDO EL ENCABEZADO TRAE EL AÑO.
+ *
+ * Entiende OCT-2026, NOV 2026, 2026-11 y una fecha de verdad. Para un
+ * 'Noviembre' o un 'NOV - NUM' a secas devuelve null: ese lo resuelve
+ * mesDeEncabezado(), que es el que hay que llamar.
+ */
 function mesDeColumna(encabezado) {
   if (encabezado instanceof Date && !isNaN(encabezado.getTime())) {
     return { anio: encabezado.getFullYear(), mes: encabezado.getMonth() + 1 };
