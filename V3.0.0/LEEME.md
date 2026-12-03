@@ -239,9 +239,42 @@ ENVIGADO   05266     ICA       MENSUAL       yasneidy@...                   2027
 > USUARIOS. Es lo único que decide de quién es cada obligación: si está mal
 > escrito, esa fila no le aparece a nadie y nadie la echa de menos.
 
-El programa escribe también los alias, así que `INDUSTRIA Y COMERCIO` se
-entiende como `ICA`, `RETENCION DE ICA` como `RETEICA`, `MEDIOS MAGNETICOS`
-como `EXOGENA`, y `BIMENSUAL` o `BIMESTRE` como `BIMESTRAL`.
+### Mayúsculas, minúsculas y tildes: da igual
+
+**En los encabezados y en las celdas.** `Municipio`, `MUNICIPIO` y `municipio`
+son lo mismo; `Código Dane`, `CODIGO DANE` y `cod_dane` también. Y `ica`,
+`Ica` e `ICA` también.
+
+Las columnas que el programa **no** reconoce **se ignoran**: `Departamento`,
+`Estado`, `Comentario`, `Empresa`, `Descuento pronto pago`, `Resolución
+calendario tributario`… pueden estar o no, da igual.
+
+### Cómo se puede escribir el `impuesto`
+
+| Escribe cualquiera de estas | Y queda |
+|---|---|
+| `ICA`, `Industria y Comercio`, `Impuesto de Industria y Comercio`, `ICA anual` | **ICA** |
+| `RETEICA`, `Retención ICA`, `Retención de ICA`, `Retención de Industria y Comercio` | **RETEICA** |
+| `AUTORRETEICA`, `Autorretención`, `Autorretención ICA`, `Autorretención de ICA`, `Autorretención de Industria y Comercio` | **AUTORRETEICA** |
+| `EXOGENA`, `Medios magnéticos`, `Medio magnético`, `Información exógena` | **EXOGENA** |
+
+Con una sola `r` (`autoretencion`) también vale: es el error de dedo de
+siempre.
+
+### Y la `periodicidad`
+
+| Escribe | Y queda |
+|---|---|
+| `MENSUAL`, `mes` | **MENSUAL** |
+| `BIMESTRAL`, `bimensual`, `bimestre` | **BIMESTRAL** |
+| `TRIMESTRAL`, `trimestre` | **TRIMESTRAL** |
+| `CUATRIMESTRAL`, `cuatrimestre` | **CUATRIMESTRAL** |
+| `SEMESTRAL`, `semestre` | **SEMESTRAL** |
+| `ANUAL`, `año`, `ano` | **ANUAL** |
+
+> **Lo que no esté en esas tablas, la fila se salta.** No es un error que se
+> vea: la obligación simplemente no aparece en la hoja de nadie. Si falta
+> alguna, es lo primero que hay que mirar.
 
 ## 2 · CODIGOSYCORREOS
 

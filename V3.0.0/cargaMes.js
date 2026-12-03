@@ -102,6 +102,48 @@ function mesDeColumna(encabezado) {
  * Con argumentos explicitos no cambia nada: prepararElMes(2026, 12) sigue
  * siendo el periodo de diciembre.
  */
+/**
+ * Los nombres con los que puede venir cada columna de CALENDARIO.
+ *
+ * La hoja la arma otra gente y llega con los encabezados que ellos usan:
+ * 'Codigo Dane', 'NIT', 'Municipio'. Antes se exigian en minusculas y
+ * exactos, y con 'Municipio' en vez de 'municipio' la carga se caia entera.
+ *
+ * Las columnas que no estan aqui SE IGNORAN. Departamento, Estado,
+ * Comentario, Empresa, Descuento pronto pago, Resolucion: pueden estar o no,
+ * da igual, el programa no las mira.
+ */
+var ALIAS_CALENDARIO = {
+  municipio:    ['MUNICIPIO'],
+  cod_dane:     ['CODIGODANE', 'CODDANE', 'DANE', 'CODIGOMUNICIPIO'],
+  impuesto:     ['IMPUESTO', 'OBLIGACION'],
+  periodicidad: ['PERIODICIDAD', 'PERIODO'],
+  responsable:  ['RESPONSABLE', 'PROFESIONAL', 'ENCARGADO'],
+  nit:          ['NIT']
+};
+
+/** El encabezado sin tildes, sin espacios, sin guiones y en mayusculas. */
+function claveEncabezado(v) {
+  return limpiar(v).replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * Las columnas de CALENDARIO que el programa lee, por su nombre venga como
+ * venga. Lo que no reconoce no estorba: no se mira.
+ */
+function indicesCalendario(cabeceras) {
+  var ix = {};
+  cabeceras.forEach(function (c, i) {
+    var k = claveEncabezado(c);
+    if (!k) return;
+    for (var campo in ALIAS_CALENDARIO) {
+      if (campo in ix) continue;
+      if (ALIAS_CALENDARIO[campo].indexOf(k) >= 0) { ix[campo] = i; return; }
+    }
+  });
+  return ix;
+}
+
 function mesQueToca() {
   var hoy = new Date();
   var anterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
@@ -492,26 +534,34 @@ function cargarProfesional(perfil, anio, mes) {
   }
 
   var todo = hc.getRange(1, 1, hc.getLastRow(), hc.getLastColumn()).getValues();
-  var cab = todo[0].map(function (c) { return String(c).trim(); });
-  var ix = {};
-  cab.forEach(function (c, i) { if (c && !(c in ix)) ix[c] = i; });
+  var cab = todo[0].map(function (c) {
+    return c instanceof Date ? Utilities.formatDate(c, TZ(), 'yyyy-MM-dd')
+                             : String(c).trim();
+  });
+  var ix = indicesCalendario(todo[0]);
 
-  ['municipio', 'cod_dane', 'impuesto', 'periodicidad', 'responsable']
-    .forEach(function (c) {
-      if (!(c in ix)) throw new Error('A CALENDARIO le falta la columna «' + c + '».');
-    });
+  var faltanCols = ['municipio', 'cod_dane', 'impuesto', 'periodicidad', 'responsable']
+    .filter(function (c) { return !(c in ix); });
+  if (faltanCols.length) {
+    throw new Error('A CALENDARIO le falta la columna «' + faltanCols.join('», «') +
+      '». Los encabezados que tiene son: ' + cab.join(', ') +
+      '. Mayúsculas, tildes y espacios no importan.');
+  }
 
-  // la columna del mes que toca
+  // La columna del mes. mesDeEncabezado entiende 'Noviembre' a secas, sin
+  // ano, que es como llega la hoja; si el encabezado SI trae ano, tiene que
+  // ser ese ano. Y busca el nombre del mes como PALABRA: 'Periodicidad' lleva
+  // DIC en la mitad y antes se la llevaba por delante en diciembre.
   var colMes = -1;
-  cab.forEach(function (c, i) {
+  todo[0].forEach(function (c, i) {
     if (colMes >= 0) return;
-    var p = mesDeColumna(todo[0][i]);
-    if (p && p.anio === a && p.mes === m) colMes = i;
+    var p = mesDeEncabezado(c);
+    if (p && p.mes === m && (p.anio === null || p.anio === a)) colMes = i;
   });
   if (colMes < 0) {
     return perfil.hoja + ': CALENDARIO no tiene columna para ' +
            NOMBRE_MES[m - 1] + ' de ' + a + '. Los encabezados dicen: ' +
-           cab.slice(5).join(', ');
+           cab.join(', ');
   }
 
   // lo que ya existe en su hoja, para no duplicar

@@ -18,8 +18,9 @@ import { fileURLToPath } from 'node:url';
 
 const V3 = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'V3.0.0') + '/';
 const src = ['normalizar.js', 'cargaMes.js'].map((f) => readFileSync(V3 + f, 'utf8')).join('\n');
-const { mesDeEncabezado, mesQueToca, periodoDe } =
-  new Function(src + '; return { mesDeEncabezado, mesQueToca, periodoDe };')();
+const { mesDeEncabezado, mesQueToca, periodoDe, indicesCalendario, normImpuesto,
+        normPeriodicidad } = new Function(src +
+  '; return { mesDeEncabezado, mesQueToca, periodoDe, indicesCalendario, normImpuesto, normPeriodicidad };')();
 
 let mal = 0;
 const ok = (q, a, b) => {
@@ -83,6 +84,53 @@ console.log('\nEl periodo, segun la periodicidad');
 ok('MENSUAL de noviembre', periodoDe(2026, 11, 'MENSUAL'), '2026-11');
 ok('BIMESTRAL de noviembre es B6', periodoDe(2026, 11, 'BIMESTRAL'), '2026-B6');
 ok('ANUAL', periodoDe(2026, 11, 'ANUAL'), '2026');
+
+console.log('\nCALENDARIO con los encabezados que manda el otro equipo');
+{
+  // Esta es la fila 1 tal como la pegan ellos. Antes se exigian los nombres
+  // en minusculas y exactos, y con 'Municipio' la carga se caia entera.
+  const CAB = ['NIT', 'Código Dane', 'Departamento', 'Municipio', 'Impuesto',
+    'Descuento pronto pago', 'Estado', 'Comentario', 'Periodicidad',
+    'Resolución calendario tributario', 'Empresa', 'Noviembre', 'Diciembre',
+    'Responsable'];
+  const ix = indicesCalendario(CAB);
+  ok('NIT', CAB[ix.nit], 'NIT');
+  ok('Código Dane, con tilde y espacio', CAB[ix.cod_dane], 'Código Dane');
+  ok('Municipio, con mayuscula', CAB[ix.municipio], 'Municipio');
+  ok('Impuesto', CAB[ix.impuesto], 'Impuesto');
+  ok('Periodicidad', CAB[ix.periodicidad], 'Periodicidad');
+  ok('Responsable', CAB[ix.responsable], 'Responsable');
+  ok('no falta ninguna obligatoria',
+     ['municipio', 'cod_dane', 'impuesto', 'periodicidad', 'responsable']
+       .filter((c) => !(c in ix)), []);
+  ok('Departamento no se lee', 'Departamento' in ix, false);
+  ok('Noviembre es el mes 11, sin ano', mesDeEncabezado('Noviembre'), { anio: null, mes: 11 });
+  ok('Diciembre es el mes 12', (mesDeEncabezado('Diciembre') || {}).mes, 12);
+  ok('Periodicidad NO es un mes', mesDeEncabezado('Periodicidad'), null);
+  ok('Descuento pronto pago NO es agosto', mesDeEncabezado('Descuento pronto pago'), null);
+  ok('Resolución calendario tributario NO es un mes',
+     mesDeEncabezado('Resolución calendario tributario'), null);
+  ok('Departamento NO es un mes', mesDeEncabezado('Departamento'), null);
+}
+
+console.log('\nLos impuestos, escritos como los escriben ellos');
+[['ica', 'ICA'], ['Ica', 'ICA'], ['Industria y Comercio', 'ICA'],
+ ['impuesto de industria y comercio', 'ICA'],
+ ['reteica', 'RETEICA'], ['Retención de ICA', 'RETEICA'],
+ ['retencion de industria y comercio', 'RETEICA'],
+ ['autorreteica', 'AUTORRETEICA'], ['autorretención', 'AUTORRETEICA'],
+ ['Autorretención de ICA', 'AUTORRETEICA'],
+ ['autorretención de industria y comercio', 'AUTORRETEICA'],
+ ['autoretencion', 'AUTORRETEICA'],
+ ['exógena', 'EXOGENA'], ['medios magnéticos', 'EXOGENA'],
+ ['informacion exogena', 'EXOGENA'],
+ ['retefuente', '']
+].forEach(([escrito, espera]) => ok(JSON.stringify(escrito), normImpuesto(escrito), espera));
+
+console.log('\nLas periodicidades');
+[['mensual', 'MENSUAL'], ['Mensual', 'MENSUAL'], ['bimestral', 'BIMESTRAL'],
+ ['bimensual', 'BIMESTRAL'], ['Anual ', 'ANUAL'], ['año', 'ANUAL']
+].forEach(([escrito, espera]) => ok(JSON.stringify(escrito), normPeriodicidad(escrito), espera));
 
 console.log('\n' + (mal ? mal + ' MAL' : 'Todo bien'));
 process.exit(mal ? 1 : 0);

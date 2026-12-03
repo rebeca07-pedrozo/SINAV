@@ -154,7 +154,7 @@ comprobarCols('COLS_EVENTOS', listaJs(codigo, 'COLS_EVENTOS'));
 
 // CALENDARIO: las que cargarProfesional exige por su nombre
 {
-  const m = carga.match(/\[((?:'[a-z_]+',\s*)+'[a-z_]+')\]\s*\n\s*\.forEach[\s\S]{0,120}?A CALENDARIO/);
+  const m = carga.match(/\[((?:'[a-z_]+',\s*)+'[a-z_]+')\]\s*\n\s*\.(?:forEach|filter)[\s\S]{0,160}?A CALENDARIO/);
   comprobarCols('CALENDARIO', m ? [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]) : null);
 }
 
