@@ -77,6 +77,7 @@ despliegue. Aquí queda el mapa del código.
 | `limpiarMesesViejos` | **cargaMes.js** | Archiva lo cerrado de meses anteriores |
 | `diagnosticarLogo` | **codigo.js** | Cuánto pesa el logo y si cabe en memoria. Un logo grande se relee de Drive en cada apertura |
 | `completarAdhesivos` | **cargaMes.js** | Trae los stickers que faltan, cuando correspondencia entrega tarde. Dice cuáles siguen sin sticker y cuáles están mal escritos |
+| `diagnosticarAdhesivos` | **cargaMes.js** | Por qué no entra ningún sticker: qué encabezados tiene la hoja, cuál tomó por el mes y cuántos lee. No escribe nada |
 | `limpiarSelladosFalsos` | **codigo.js** | Desengancha los sellados que en realidad eran logos de firmas. No borra nada de Drive |
 | `probarPagina` | **codigo.js** | De qué versión son los HTML pegados, y si les quitaron los comentarios |
 | `ensayarSellado` | **codigo.js** | Ensayo en seco: qué adjuntos tomaría y cuáles descartaría, y por qué. No escribe nada |

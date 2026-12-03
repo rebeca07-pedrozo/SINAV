@@ -134,6 +134,106 @@ function adhesivosDelMes(anio, mes) {
  *
  * Con otro mes:  completarAdhesivos(2026, 11)
  */
+/**
+ * Si la hoja ADHESIVOS se puede leer para un mes, y si no, por que.
+ *
+ * adhesivosDelMes() necesita DOS columnas: la del municipio y la del mes. Si
+ * le falta cualquiera de las dos devuelve un mapa vacio y no dice nada, asi
+ * que ninguna obligacion encuentra sticker. El informe salia entonces igual
+ * que si correspondencia no los hubiera mandado, y no es lo mismo: lo primero
+ * se arregla en la hoja en diez segundos.
+ */
+function revisarHojaAdhesivos(mes) {
+  var h = libro().getSheetByName(HOJA.ADHESIVOS);
+  if (!h) return { problema: 'no existe la hoja ADHESIVOS', cabeceras: [], meses: [] };
+  if (h.getLastRow() < 2) {
+    return { problema: 'la hoja ADHESIVOS esta vacia: solo tiene encabezados',
+             cabeceras: [], meses: [] };
+  }
+
+  var crudas = h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0];
+  var cab = crudas.map(function (c) {
+    return c instanceof Date ? Utilities.formatDate(c, TZ(), 'yyyy-MM-dd')
+                             : String(c).trim();
+  });
+
+  var cMun = -1, cImp = -1, cMes = -1, meses = [];
+  crudas.forEach(function (c, i) {
+    var k = limpiar(c);
+    if (cMun < 0 && k.indexOf('MUNICIPIO') >= 0) cMun = i;
+    if (cImp < 0 && (k === 'OBLIGACION' || k === 'IMPUESTO')) cImp = i;
+    var p = mesDeColumna(c);
+    if (p) meses.push(NOMBRES_MES_CORTOS[p.mes - 1] + '-' + p.anio);
+    if (cMes < 0) {
+      if (p && p.mes === mes) cMes = i;
+      else if (!p && k.indexOf(NOMBRES_MES_CORTOS[mes - 1]) >= 0) cMes = i;
+    }
+  });
+
+  var falta = [];
+  if (cMun < 0) falta.push('ninguna columna lleva la palabra MUNICIPIO en el encabezado');
+  if (cMes < 0) {
+    falta.push('ninguna columna se entiende como ' + NOMBRES_MES_CORTOS[mes - 1] +
+      (meses.length ? '. Las que si se entienden como un mes: ' + meses.join(', ')
+                    : '. No se entiende NINGUNA columna como un mes'));
+  }
+
+  return { problema: falta.join('. '), cabeceras: cab, meses: meses,
+           col_municipio: cMun, col_obligacion: cImp, col_mes: cMes,
+           filas: h.getLastRow() - 1 };
+}
+
+/** Las pistas de por que un sticker no entra. No escribe nada. */
+function diagnosticarAdhesivos(anio, mes) {
+  var hoy = new Date();
+  var a = Number(anio) || hoy.getFullYear();
+  var m = Number(mes) || (hoy.getMonth() + 1);
+
+  _cacheAdhesivos = null;
+  var r = revisarHojaAdhesivos(m);
+  var l = ['ADHESIVOS, buscando ' + NOMBRE_MES[m - 1] + ' de ' + a + '.', ''];
+
+  l.push('Encabezados de la hoja:');
+  l.push('  ' + (r.cabeceras.join('  |  ') || '(ninguno)'));
+  l.push('Filas de datos: ' + (r.filas || 0));
+  l.push('');
+
+  if (r.problema) {
+    l.push('NO SE PUEDE LEER: ' + r.problema + '.');
+    l.push('');
+    l.push('El mes se reconoce por el encabezado, y vale cualquiera de estas:');
+    l.push('  una fecha de verdad, ' + a + '-' + (m < 10 ? '0' + m : m) + ', ' +
+           NOMBRES_MES_CORTOS[m - 1] + '-' + a + ', ' +
+           NOMBRE_MES[m - 1].toUpperCase() + ' ' + a +
+           ', o que contenga ' + NOMBRES_MES_CORTOS[m - 1] + '.');
+    l.push('  Un ' + (m < 10 ? '0' + m : m) + '/' + a + ' NO se entiende: el ano va primero.');
+    l.push('La del municipio tiene que llevar la palabra MUNICIPIO.');
+  } else {
+    var mapa = adhesivosDelMes(a, m);
+    var claves = Object.keys(mapa);
+    l.push('Se lee bien. Columna del municipio: ' + r.cabeceras[r.col_municipio] +
+           '. Columna del mes: ' + r.cabeceras[r.col_mes] + '.');
+    l.push('Columna de obligacion: ' +
+           (r.col_obligacion >= 0 ? r.cabeceras[r.col_obligacion]
+                                  : 'no hay, los stickers valen para TODAS'));
+    l.push('Stickers legibles para este mes: ' + claves.length + '.');
+    if (!claves.length) {
+      l.push('');
+      l.push('La columna esta ahi pero no hay NI UN sticker de seis cifras en');
+      l.push('ella. Revisa que los numeros esten en esa columna y no en otra.');
+    } else {
+      l.push('');
+      l.push('Los primeros, para comprobar que son los que esperas:');
+      claves.slice(0, 12).forEach(function (k) {
+        l.push('  ' + k.replace('|', ' · ') + '  ->  ' + mapa[k]);
+      });
+    }
+  }
+
+  Logger.log(l.join('\n'));
+  return l.join('\n');
+}
+
 function completarAdhesivos(anio, mes) {
   var hoy = new Date();
   var a = Number(anio) || hoy.getFullYear();
@@ -142,6 +242,24 @@ function completarAdhesivos(anio, mes) {
   _cacheAdhesivos = null;                 // la hoja acaba de cambiar
 
   var l = ['Stickers de ' + NOMBRE_MES[m - 1] + ' de ' + a + '.', ''];
+
+  // Antes de listar 195 municipios y mandar a pedirlos a correspondencia:
+  // comprobar que la hoja se puede leer. Si falta la columna del municipio o
+  // la del mes, NINGUNO va a entrar, y el informe de abajo estaria culpando a
+  // quien no tiene la culpa.
+  var revision = revisarHojaAdhesivos(m);
+  if (revision.problema) {
+    l.push('LA HOJA ADHESIVOS NO SE PUEDE LEER, y por eso no entro ninguno.');
+    l.push('NO es que falten los stickers: es que no se encontro donde buscarlos.');
+    l.push('');
+    l.push('  ' + revision.problema + '.');
+    l.push('');
+    l.push('Corrige el encabezado en la hoja y vuelve a correr esto.');
+    l.push('diagnosticarAdhesivos() lo cuenta con mas detalle.');
+    Logger.log(l.join('\n'));
+    return l.join('\n');
+  }
+
   var puestos = 0, yaTenian = 0, sinSticker = [], ilegibles = [];
 
   misHojas().forEach(function (nombre) {
