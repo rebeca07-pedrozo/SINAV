@@ -18,7 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const V3 = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'V3.0.0') + '/';
 const src = ['normalizar.js', 'cargaMes.js'].map((f) => readFileSync(V3 + f, 'utf8')).join('\n');
-const { mesDeEncabezado } = new Function(src + '; return { mesDeEncabezado };')();
+const { mesDeEncabezado, mesQueToca, periodoDe } =
+  new Function(src + '; return { mesDeEncabezado, mesQueToca, periodoDe };')();
 
 let mal = 0;
 const ok = (q, a, b) => {
@@ -61,6 +62,27 @@ ok('diciembre: NO hay columna (antes daba PERIODICIDAD)', cual(12), null);
 ok('noviembre: NOV - NUM', cual(11), 'NOV - NUM');
 ok('octubre: OCT - NUM', cual(10), 'OCT - NUM');
 ok('agosto: NO hay columna', cual(8), null);
+
+console.log('\nEl periodo que toca: SE DECLARA MES VENCIDO');
+{
+  // mesQueToca() mira el reloj, asi que lo que se comprueba es la REGLA: el
+  // periodo de trabajo es el mes ANTERIOR al de hoy. Antes era el corriente,
+  // y en diciembre cargaba el periodo de diciembre, que vence en enero.
+  const hoy = new Date();
+  const e = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+  const t = mesQueToca();
+  ok('es el mes anterior al de hoy', t, { anio: e.getFullYear(), mes: e.getMonth() + 1 });
+  ok('NO es el mes corriente',
+     t.mes === hoy.getMonth() + 1 && t.anio === hoy.getFullYear(), false);
+  const enero = new Date(2027, -1, 1);
+  ok('en enero se va al diciembre del ano pasado',
+     { anio: enero.getFullYear(), mes: enero.getMonth() + 1 }, { anio: 2026, mes: 12 });
+}
+
+console.log('\nEl periodo, segun la periodicidad');
+ok('MENSUAL de noviembre', periodoDe(2026, 11, 'MENSUAL'), '2026-11');
+ok('BIMESTRAL de noviembre es B6', periodoDe(2026, 11, 'BIMESTRAL'), '2026-B6');
+ok('ANUAL', periodoDe(2026, 11, 'ANUAL'), '2026');
 
 console.log('\n' + (mal ? mal + ' MAL' : 'Todo bien'));
 process.exit(mal ? 1 : 0);

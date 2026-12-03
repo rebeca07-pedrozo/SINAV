@@ -86,6 +86,28 @@ function mesDeColumna(encabezado) {
 }
 
 /** El periodo que le toca a un mes segun la periodicidad. */
+/**
+ * El periodo que toca trabajar hoy: EL MES VENCIDO, no el corriente.
+ *
+ * Se declara mes vencido. En CALENDARIO el encabezado de la columna es el
+ * PERIODO y la celda es la fecha de vencimiento, asi que la columna de
+ * noviembre lleva vencimientos de principios de diciembre: eso es lo que hay
+ * que presentar en estos dias.
+ *
+ * Antes el valor por defecto era el mes corriente, y en diciembre cargaba el
+ * periodo de diciembre, que se vence en enero. Salian obligaciones que nadie
+ * tenia que presentar todavia, y las de verdad no estaban. Los stickers
+ * tampoco cuadraban, porque correspondencia manda los del periodo vencido.
+ *
+ * Con argumentos explicitos no cambia nada: prepararElMes(2026, 12) sigue
+ * siendo el periodo de diciembre.
+ */
+function mesQueToca() {
+  var hoy = new Date();
+  var anterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+  return { anio: anterior.getFullYear(), mes: anterior.getMonth() + 1 };
+}
+
 function periodoDe(anio, mes, periodicidad) {
   if (periodicidad === 'BIMESTRAL') return anio + '-B' + Math.ceil(mes / 2);
   if (periodicidad === 'TRIMESTRAL') return anio + '-T' + Math.ceil(mes / 3);
@@ -205,9 +227,9 @@ function revisarHojaAdhesivos(anio, mes) {
 
 /** Las pistas de por que un sticker no entra. No escribe nada. */
 function diagnosticarAdhesivos(anio, mes) {
-  var hoy = new Date();
-  var a = Number(anio) || hoy.getFullYear();
-  var m = Number(mes) || (hoy.getMonth() + 1);
+  var toca = mesQueToca();
+  var a = Number(anio) || toca.anio;
+  var m = Number(mes) || toca.mes;
 
   _cacheAdhesivos = null;
   var r = revisarHojaAdhesivos(a, m);
@@ -272,9 +294,9 @@ function diagnosticarAdhesivos(anio, mes) {
  * Con otro mes:  completarAdhesivos(2026, 11)
  */
 function completarAdhesivos(anio, mes) {
-  var hoy = new Date();
-  var a = Number(anio) || hoy.getFullYear();
-  var m = Number(mes) || (hoy.getMonth() + 1);
+  var toca = mesQueToca();
+  var a = Number(anio) || toca.anio;
+  var m = Number(mes) || toca.mes;
 
   _cacheAdhesivos = null;                 // la hoja acaba de cambiar
 
@@ -430,9 +452,9 @@ function consecutivoDe(datos, anio, mes) {
 function prepararElMes(anio, mes) {
   exige('configurar');
 
-  var hoy = new Date();
-  var a = Number(anio) || hoy.getFullYear();
-  var m = Number(mes) || (hoy.getMonth() + 1);
+  var toca = mesQueToca();
+  var a = Number(anio) || toca.anio;
+  var m = Number(mes) || toca.mes;
 
   var lista = profesionales();
   if (!lista.length) {
@@ -460,9 +482,9 @@ function prepararElMes(anio, mes) {
  * no mil quinientas.
  */
 function cargarProfesional(perfil, anio, mes) {
-  var hoy = new Date();
-  var a = Number(anio) || hoy.getFullYear();
-  var m = Number(mes) || (hoy.getMonth() + 1);
+  var toca = mesQueToca();
+  var a = Number(anio) || toca.anio;
+  var m = Number(mes) || toca.mes;
 
   var hc = libro().getSheetByName(HOJA.CALENDARIO);
   if (!hc || hc.getLastRow() < 2) {

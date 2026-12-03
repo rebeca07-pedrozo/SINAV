@@ -1,4 +1,4 @@
-<!-- SINAV-VERSION: pagina v3.3.0 · 2026-12-03 -->
+<!-- SINAV-VERSION: pagina v3.4.0 · 2026-12-03 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -632,7 +632,7 @@ const html = htm.bind(createElement);
  * comentarios son lo primero que desaparece si al archivo le pasa por encima
  * un limpiador, y entonces probarPagina() no la encuentra. Lee esta.
  */
-const VERSION = 'v3.3.0 · 2026-12-03';
+const VERSION = 'v3.4.0 · 2026-12-03';
 
 /** google.script.run, pero con promesas. */
 function llamar(fn, ...args) {
@@ -1014,6 +1014,11 @@ function Fila({ o, elegida, alElegir, alSubir, alGuardarValor, alGuardarCorreo, 
     <td>
       <span class="ident">${o.municipio}</span>
       <span class="sub">DANE ${o.cod_dane}${o.cod_oficina ? ' · dependencia ' + o.cod_oficina : ''}</span>
+      ${/* Con su etiqueta y en su propio renglon. Pegado a la periodicidad no
+            se leia, y cuando no esta hay que decirlo: es un dato que se
+            escribe en CODIGOSYCORREOS, no algo que falte por error. */
+        html`<span class=${'sub' + (o.forma_pago ? '' : ' porvencer')}>
+          ${'Método de pago: ' + (o.forma_pago || 'sin registrar')}</span>`}
       ${/* Si es de otra persona y la estoy cubriendo, hay que decirlo en la
             fila: en la lista no se distingue de las mias, y se manda igual. */
         o.cubriendo ? html`<span class="sub porvencer">
@@ -1023,8 +1028,7 @@ function Fila({ o, elegida, alElegir, alSubir, alGuardarValor, alGuardarCorreo, 
         : null}
     </td>
 
-    <td>${o.impuesto}<span class="sub">${o.periodicidad.toLowerCase() +
-      (o.forma_pago ? ' · ' + o.forma_pago : '')}</span></td>
+    <td>${o.impuesto}<span class="sub">${o.periodicidad.toLowerCase()}</span></td>
     <td class="num col-periodo">${o.periodo}</td>
     <td class="num der col-fecha">${o.vencimiento}
       <span class=${'sub ' + nivel}>${diasTexto(o.dias)}</span></td>

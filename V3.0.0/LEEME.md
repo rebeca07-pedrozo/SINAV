@@ -153,7 +153,7 @@ porque no trabaja ninguna: las mira.
 |---|---|---|
 | **Tablero** | Supervisa | Las cifras de los tres: vencidas, sin soporte, sin valor, respondidas sin sellado |
 | **Valores** | Supervisa | Lo que liquidó cada uno. Se corrige aquí mismo, o se devuelve con el motivo |
-| **Enviar** | Todos | La lista. El valor se escribe aquí, el correo que falte también |
+| **Enviar** | Todos | La lista, con el método de pago de cada municipio. El valor se escribe aquí, el correo que falte también |
 | **Carga masiva** | Todos | Muchos PDF de golpe, emparejados por el nombre |
 | **Respuestas** | Todos | Lo enviado y sus sellados |
 | **Alertas** | Todos | Qué se vence y cuándo |
@@ -256,7 +256,7 @@ pantalla un correo que faltaba, queda aquí y no se vuelve a preguntar.
 | `cod_oficina` | No | La dependencia, 4 cifras |
 | `correos` | No | A quién le llega. Separados por coma, punto y coma o espacio |
 | `correos_ceros` | No | **Solo para las declaraciones en ceros.** El director y el subdirector, cuando el `cod_oficina` no sirve para armarlos. La crea `instalar()` |
-| `forma_pago` | No | Lo que va escrito en el correo. Es el medio: `PSE`, `EN OFICINA`… |
+| `forma_pago` | No | El medio de pago. `PSE`, `EN OFICINA` y `TRANSFERENCIA` se escriben siempre igual; **cualquier otra cosa se respeta tal cual** |
 | `consecutivo` | No | La plantilla del consecutivo de giro |
 
 **El consecutivo de giro** no se inventa: cada municipio tiene el suyo, fijo,
@@ -392,6 +392,19 @@ Llega la hoja de correspondencia y se pega en **ADHESIVOS**.
 Lee CALENDARIO, busca la columna del mes, y a cada profesional le escribe en
 su hoja las obligaciones cuyo `responsable` es su correo y que tienen fecha en
 ese periodo. Trae de paso el adhesivo, los correos, el NIT y el consecutivo.
+
+> **Sin argumentos carga el MES VENCIDO, no el corriente.** Se declara mes
+> vencido: en CALENDARIO el encabezado es el **periodo** y la celda es la
+> **fecha de vencimiento**, así que la columna de noviembre lleva vencimientos
+> de principios de diciembre, y eso es lo que hay que presentar en estos días.
+> En diciembre, `prepararElMes()` carga el periodo de **noviembre**.
+>
+> Con argumentos manda lo que digas: `prepararElMes(2026, 12)` carga el periodo
+> de diciembre, que se vence en enero.
+>
+> `completarAdhesivos()` y `diagnosticarAdhesivos()` siguen la misma regla, y
+> por eso cuadran con la hoja de correspondencia: ellos mandan los stickers del
+> periodo vencido, no del corriente.
 
 Lo hace solo el día 1, y el activador lo dispara (`programarCargaMensual()`).
 Las que ya existen no se duplican: el `id` lo impide.

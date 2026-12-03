@@ -695,7 +695,12 @@ function codigosYCorreos() {
       correos: normCorreos(f[ix.correos]),
       // opcional: la hoja se escribe a mano y puede no tenerla todavia
       correos_ceros: 'correos_ceros' in ix ? normCorreos(f[ix.correos_ceros]) : '',
-      forma_pago: normFormaPago(f[ix.forma_pago])
+      // normFormaPago solo conoce PSE, TRANSFERENCIA y OFICINA, y devuelve ''
+      // para todo lo demas. Eso BORRABA lo que estuviera escrito —BANCO,
+      // CHEQUE, ALCALDIA, lo que sea— y el dato desaparecia de la pantalla y
+      // del correo sin que nada lo dijera. Se conoce o se respeta tal cual,
+      // igual que normalizar.js ya hace con impuesto y periodicidad.
+      forma_pago: normFormaPago(f[ix.forma_pago]) || normTexto(f[ix.forma_pago])
     };
   });
   return _cacheCodigos;
@@ -859,7 +864,11 @@ function decorar(o) {
     destinatarios: destinatariosDe(o),
     pide_correo: !destinatariosDe(o),
     ceros: enCeros(o),
-    forma_pago: String(o.forma_pago || ''),
+    // La hoja del mes guarda la forma de pago que habia el dia de la carga.
+    // Si ese dia CODIGOSYCORREOS no la tenia, la fila se queda sin ella para
+    // siempre, y rellenarla despues no servia de nada. Se vuelve a preguntar.
+    forma_pago: String(o.forma_pago || '') ||
+                String(datosDe(o.cod_dane, o.impuesto).forma_pago || ''),
     consecutivo: String(o.consecutivo || ''),
     adhesivo: String(o.adhesivo || ''),
     valor: o.valor === '' || o.valor === null ? null : Number(o.valor),
