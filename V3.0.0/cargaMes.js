@@ -166,6 +166,9 @@ function revisarHojaAdhesivos(mes) {
            filas: h.getLastRow() - 1 };
 }
 
+
+
+
 /** Las pistas de por que un sticker no entra. No escribe nada. */
 function diagnosticarAdhesivos(anio, mes) {
   var hoy = new Date();
